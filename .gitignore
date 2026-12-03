@@ -12,3 +12,5 @@ media/portfolio/*
 !media/portfolio/photography/
 media/portfolio/photography/*
 !media/portfolio/photography/.gitkeep
+DESIGN.md
+PRODUCT.md
