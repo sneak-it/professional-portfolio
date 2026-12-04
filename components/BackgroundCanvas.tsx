@@ -7,6 +7,8 @@ import { usePathname } from 'next/navigation';
 import { Pause, Play } from 'lucide-react';
 import { useMotionEnabled } from '@/hooks/use-motion-enabled';
 import type { Background } from '@/lib/site-env';
+import type { StaticImageData } from 'next/image';
+import contours from './contours.svg';
 
 /* Site-wide background, mounted once in app/layout.tsx, and the bundle-size
    gate for the WebGL gradient:
@@ -58,8 +60,17 @@ function useHydrated() {
 const GLOW =
   'radial-gradient(70% 90% at 100% 18%, var(--accent-to-text), transparent 60%), radial-gradient(60% 80% at 92% 85%, var(--accent-via-text), transparent 60%), radial-gradient(55% 70% at 80% 50%, var(--accent-from-text), transparent 65%)';
 
-/** Zero-JS backgrounds; `topographic` here is its phone / reduced-motion gradient. */
-function StaticBackground({ background }: { background: Background }) {
+// The shader's iso-lines, frozen, tinted like its lines and faded to the left.
+const CONTOUR_MASK = `url(${(contours as StaticImageData).src}) center / cover, linear-gradient(to right, rgb(0 0 0 / 0.14) 30%, #000 85%)`;
+
+/** Zero-JS backgrounds; `topographic` here is the shader's still stand-in. */
+function StaticBackground({
+  background,
+  calm = false,
+}: {
+  background: Background;
+  calm?: boolean;
+}) {
   if (background === 'solid') {
     return (
       <div
@@ -94,8 +105,21 @@ function StaticBackground({ background }: { background: Background }) {
                 'linear-gradient(110deg, var(--accent-from) 0%, var(--accent-via) 22%, transparent 50%)',
             }}
           />
+          {background === 'topographic' && (
+            // Tiers without the shader only (phones, reduced motion); desktop
+            // keeps the glow, so the shader never replaces different lines.
+            <div
+              className={`absolute inset-0 hidden max-md:block motion-reduce:block ${calm ? 'opacity-[0.62] dark:opacity-[0.38]' : ''}`}
+              style={{
+                background:
+                  'linear-gradient(120deg, var(--accent-from-text), var(--accent-via-text) 50%, var(--accent-to-text))',
+                mask: CONTOUR_MASK,
+                maskComposite: 'intersect',
+              }}
+            />
+          )}
           <div
-            className="absolute inset-0 opacity-30 dark:opacity-50"
+            className={`absolute inset-0 opacity-30 dark:opacity-50 ${background === 'topographic' ? 'max-md:hidden motion-reduce:hidden' : ''}`}
             style={{ background: GLOW }}
           />
         </>
@@ -145,7 +169,7 @@ export default function BackgroundCanvas({
 
   // The still layer always renders first, so the page is never bare while the
   // shader loads, and it stays put if WebGL is missing.
-  const still = <StaticBackground background={background} />;
+  const still = <StaticBackground background={background} calm={calm} />;
   if (
     background !== 'topographic' ||
     !hydrated ||
@@ -162,7 +186,9 @@ export default function BackgroundCanvas({
         <ShaderGradient
           paused={paused}
           calm={calm}
-          onUnavailable={() => setUnavailable(true)}
+          onUnavailable={() => {
+            setUnavailable(true);
+          }}
         />
       </NothingOnError>
       <button
