@@ -125,10 +125,8 @@ function StaticBackground({ background }: { background: Background }) {
   );
 }
 
-// Decoration must never take the page down with it.
-const StaticOnError = catchError(() => (
-  <StaticBackground background="gradient" />
-));
+// Decoration must never take the page down; the still layer stays underneath.
+const NothingOnError = catchError(() => null);
 
 export default function BackgroundCanvas({
   background,
@@ -143,16 +141,30 @@ export default function BackgroundCanvas({
   // in-session navigation keeps this state without touching storage.
   const [paused, setPaused] = useState(readPaused);
   const calm = usePathname() !== '/';
+  const [unavailable, setUnavailable] = useState(false);
 
-  if (background !== 'topographic' || !hydrated || tier !== 'full') {
-    return <StaticBackground background={background} />;
+  // The still layer always renders first, so the page is never bare while the
+  // shader loads, and it stays put if WebGL is missing.
+  const still = <StaticBackground background={background} />;
+  if (
+    background !== 'topographic' ||
+    !hydrated ||
+    tier !== 'full' ||
+    unavailable
+  ) {
+    return still;
   }
 
   return (
     <>
-      <StaticOnError>
-        <ShaderGradient paused={paused} calm={calm} />
-      </StaticOnError>
+      {still}
+      <NothingOnError>
+        <ShaderGradient
+          paused={paused}
+          calm={calm}
+          onUnavailable={() => setUnavailable(true)}
+        />
+      </NothingOnError>
       <button
         type="button"
         onClick={() => {

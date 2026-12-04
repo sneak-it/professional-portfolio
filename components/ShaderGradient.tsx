@@ -171,9 +171,11 @@ const fragment = /* glsl */ `#version 300 es
 export default function ShaderGradient({
   paused = false,
   calm = false,
+  onUnavailable,
 }: {
   paused?: boolean;
   calm?: boolean;
+  onUnavailable?: () => void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   // Refs, not effect deps, so a pause or a page change keeps the GL context.
@@ -181,6 +183,10 @@ export default function ShaderGradient({
   const pausedRef = useRef(paused);
   const calmRef = useRef(calm);
   const syncRef = useRef<(() => void) | null>(null);
+  const onUnavailableRef = useRef(onUnavailable);
+  useEffect(() => {
+    onUnavailableRef.current = onUnavailable;
+  }, [onUnavailable]);
   useEffect(() => {
     pausedRef.current = paused;
     calmRef.current = calm;
@@ -208,18 +214,23 @@ export default function ShaderGradient({
       });
     } catch {
       // No WebGL at all (VMs, remote desktops, acceleration off): OGL throws.
+      onUnavailableRef.current?.();
       return;
     }
     const gl = renderer.gl;
     // OGL falls back to WebGL1, which can't compile these shaders.
     if (!renderer.isWebgl2) {
       gl.getExtension('WEBGL_lose_context')?.loseContext();
+      onUnavailableRef.current?.();
       return;
     }
     gl.canvas.style.position = 'absolute';
     gl.canvas.style.inset = '0';
     gl.canvas.style.width = '100%';
     gl.canvas.style.height = '100%';
+    // Fades in over the still background once the first frame is drawn.
+    gl.canvas.style.opacity = '0';
+    gl.canvas.style.transition = 'opacity 600ms ease-out';
     container.appendChild(gl.canvas);
 
     const colorA = {
@@ -273,6 +284,9 @@ export default function ShaderGradient({
       draw();
     };
     resize();
+    const fadeId = requestAnimationFrame(() => {
+      gl.canvas.style.opacity = '1';
+    });
 
     // Re-read palette on theme toggle so the field follows the tokens.
     const refreshTheme = () => {
@@ -337,6 +351,7 @@ export default function ShaderGradient({
     return () => {
       syncRef.current = null;
       cancelAnimationFrame(rafId);
+      cancelAnimationFrame(fadeId);
       window.removeEventListener('resize', resize);
       document.removeEventListener('visibilitychange', sync);
       themeObserver.disconnect();
@@ -349,11 +364,10 @@ export default function ShaderGradient({
   return (
     <div
       aria-hidden="true"
-      className="fixed inset-0 z-[-1] overflow-hidden pointer-events-none bg-background-deep"
+      className="fixed inset-0 z-[-1] overflow-hidden pointer-events-none"
     >
-      {/* The canvas composes the base background, accent wash, contour lines and
-          vignette together — all dithered in-shader, so there are no static CSS
-          gradients left to band. bg-background-deep is just a pre-paint fallback. */}
+      {/* The canvas composes base, wash, lines and vignette, all dithered
+          in-shader. Transparent until then, so the still background shows. */}
       <div ref={containerRef} className="absolute inset-0" />
     </div>
   );
