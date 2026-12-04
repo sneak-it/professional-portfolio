@@ -154,7 +154,8 @@
   }
 }
 @utility pill-outline {
-  @apply inline-flex items-center gap-2 rounded-full border border-gray-400 font-medium duration-300 ease-out dark:border-white/30;
+  /* Glass fill, so it reads on any backdrop. */
+  @apply inline-flex items-center gap-2 rounded-full border border-gray-400 bg-white/60 font-medium backdrop-blur-sm duration-300 ease-out dark:border-white/30 dark:bg-black/30;
   transition-property: translate, border-color, box-shadow, background-color;
   @variant hover {
     @apply border-accent bg-gray-50 shadow-lg dark:bg-white/5;

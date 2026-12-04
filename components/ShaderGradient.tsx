@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { Renderer, Triangle, Program, Mesh } from 'ogl';
+import { PULSE_EVENT, pulseAt, type PulseDetail } from '@/lib/terrain-pulse';
 
 /* Animated topographic contour field: iso-lines of a drifting noise height
    field, thicker every 5th line, tinted by elevation from
@@ -72,6 +73,8 @@ const fragment = /* glsl */ `#version 300 es
   uniform float uDark;
   uniform vec3 uBg;
   uniform float uIntensity;
+  uniform vec3 uPulse; // x, y in aspect space; z = strength 0..1
+  uniform float uPulseR;
   in vec2 vUv;
   out vec4 fragColor;
 
@@ -130,6 +133,10 @@ const fragment = /* glsl */ `#version 300 es
     mat2 R = mat2(0.866, -0.5, 0.5, 0.866);
     float t = uTime * 0.035;
     float h = fbm(R * (uvA * 3.0) + vec2(t, t * 0.6));
+    // Terrain pulse: a ring travelling out from the finished word.
+    float ringD = (length(uvA - uPulse.xy) - uPulseR) / 0.1;
+    float wave = uPulse.z * exp(-ringD * ringD);
+    h += 0.15 * wave;
 
     // Minor contours, plus heavier "index" contours every 5th line.
     float minor = contour(h, 0.05);
@@ -142,6 +149,7 @@ const fragment = /* glsl */ `#version 300 es
 
     // Right-side emphasis; faint on the left so centred text stays readable.
     float side = mix(0.14, 1.0, smoothstep(0.30, 0.85, vUv.x));
+    side = max(side, wave);
     // A tint on a light base shows less than light added to a dark one, so
     // light mode lifts the calm strength (0.38 -> 0.62); home stays at 1.
     float lineAmt = lines * side * mix(sqrt(uIntensity), uIntensity, uDark);
@@ -251,6 +259,9 @@ export default function ShaderGradient({
     const intensity = { value: goal().intensity };
     let speed = goal().speed;
     const resolution = { value: [1, 1] as [number, number] };
+    const pulse = { value: [0, 0, 0] as [number, number, number] };
+    const pulseR = { value: 0 };
+    let pulseStart = -Infinity;
 
     const program = new Program(gl, {
       vertex,
@@ -264,6 +275,8 @@ export default function ShaderGradient({
         uDark: dark,
         uBg: bg,
         uIntensity: intensity,
+        uPulse: pulse,
+        uPulseR: pulseR,
       },
     });
 
@@ -324,6 +337,9 @@ export default function ShaderGradient({
       intensity.value += (target.intensity - intensity.value) * ease;
       speed += (target.speed - speed) * ease;
       time.value += (dt / 1000) * speed;
+      const p = pulseAt((now - pulseStart) / 1000);
+      pulse.value[2] = p.strength;
+      pulseR.value = p.radius;
       draw();
     };
 
@@ -345,6 +361,16 @@ export default function ShaderGradient({
     };
     syncRef.current = sync;
     sync();
+    // Paused or calm, the field stays put.
+    const onPulse = (e: Event) => {
+      if (pausedRef.current || calmRef.current) return;
+      const { x, y } = (e as CustomEvent<PulseDetail>).detail;
+      const h = window.innerHeight;
+      pulse.value[0] = x / h;
+      pulse.value[1] = 1 - y / h;
+      pulseStart = performance.now();
+    };
+    window.addEventListener(PULSE_EVENT, onPulse);
     window.addEventListener('resize', resize);
     document.addEventListener('visibilitychange', sync);
 
@@ -353,6 +379,7 @@ export default function ShaderGradient({
       cancelAnimationFrame(rafId);
       cancelAnimationFrame(fadeId);
       window.removeEventListener('resize', resize);
+      window.removeEventListener(PULSE_EVENT, onPulse);
       document.removeEventListener('visibilitychange', sync);
       themeObserver.disconnect();
       // Release GPU memory and detach the canvas.

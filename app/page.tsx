@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
 import Typewriter from './Typewriter';
@@ -20,6 +21,8 @@ export const metadata = pageMetadata({
 // (page.module.css) that need no JS. The typewriter is the one client island.
 export default function Home() {
   const { eyebrow, headline, words, content } = getHome();
+  // Display size shrinks to fit the longest line (plus cursor) on narrow screens.
+  const fit = Math.max(headline.length, ...words.map((w) => w.length)) + 1;
 
   return (
     <>
@@ -31,24 +34,25 @@ export default function Home() {
           className="pointer-events-none absolute inset-0 z-0 bg-[radial-gradient(ellipse_60%_55%_at_50%_45%,var(--background-deep)_0%,transparent_70%)] opacity-70 dark:opacity-80"
         />
 
-        <div className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+        <div className="@container relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <div className={styles.enter}>
             <h1
-              className={`${styles.eyebrow} text-sm md:text-base font-semibold tracking-widest text-accent-text uppercase font-mono mb-4`}
+              className={`${styles.eyebrow} mb-6 font-display text-2xl font-bold tracking-tight text-balance break-words text-gray-900 sm:text-3xl md:text-4xl lg:text-5xl dark:text-white`}
             >
               {eyebrow}
             </h1>
-            <p className="text-5xl md:text-7xl lg:text-8xl font-display font-bold tracking-tighter mb-6 flex flex-wrap justify-center gap-x-4">
-              <span className={`${styles.word} inline-block`}>{headline}</span>{' '}
-              <span aria-hidden className="w-full h-0" />
-              <span
-                className={`${styles.word} ${styles.word2} text-transparent bg-clip-text bg-gradient-to-r from-accent-from-text via-accent-via-text to-accent-to-text inline-block`}
-              >
-                <Typewriter words={words} />
-                <span
-                  aria-hidden
-                  className={`${styles.cursor} inline-block w-[4px] h-[0.9em] bg-accent ml-2 align-middle -mt-2`}
-                />
+            <p
+              className={`${styles.display} mb-6 font-display font-bold tracking-tighter`}
+              style={{ '--fit': fit } as CSSProperties}
+            >
+              <span className="sr-only">
+                {headline} {words.join(', ')}
+              </span>
+              <span aria-hidden className="inline-grid">
+                <span className={styles.word}>{headline}</span>
+                <span className={`${styles.word} ${styles.word2}`}>
+                  <Typewriter words={words} />
+                </span>
               </span>
             </p>
             {content.trim() ? (

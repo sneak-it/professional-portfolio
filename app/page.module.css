@@ -47,6 +47,22 @@
 .cursor {
   animation: heroCursorBlink 0.8s steps(1) infinite;
 }
+/* 3 / 4.5 / 6rem, capped so --fit characters fill at most the container. */
+.display {
+  --display: 3rem;
+  font-size: min(var(--display), 100cqi / (var(--fit) * 0.5));
+  line-height: 1;
+}
+@media (width >= 48rem) {
+  .display {
+    --display: 4.5rem;
+  }
+}
+@media (width >= 64rem) {
+  .display {
+    --display: 6rem;
+  }
+}
 
 /* Reduced motion: skip the entrances entirely — the elements' visible default
    state shows immediately (no `backwards` start frame to sit on). */
