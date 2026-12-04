@@ -51,16 +51,18 @@ export default function Home() {
                 />
               </span>
             </p>
-            <div
-              className={`${styles.surface} surface mt-4 max-w-2xl mx-auto mb-10 p-6`}
-            >
-              <div className="text-xl text-gray-800 dark:text-gray-200 font-medium">
-                <CachedMDX source={content} />
+            {content.trim() ? (
+              <div
+                className={`${styles.surface} surface mt-4 max-w-2xl mx-auto p-6`}
+              >
+                <div className="text-xl text-gray-800 dark:text-gray-200 font-medium">
+                  <CachedMDX source={content} />
+                </div>
               </div>
-            </div>
+            ) : null}
 
             <div
-              className={`${styles.cta} flex flex-col sm:flex-row items-center justify-center gap-4`}
+              className={`${styles.cta} mt-10 flex flex-col sm:flex-row items-center justify-center gap-4`}
             >
               <div className="inline-block">
                 <Link
