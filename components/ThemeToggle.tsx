@@ -46,7 +46,7 @@ export function ThemeToggle() {
       onClick={(e) => {
         toggle(e.currentTarget);
       }}
-      className="relative inline-flex h-9 w-9 items-center justify-center rounded-md border border-gray-200 bg-background text-gray-600 transition-colors hover:bg-gray-200 dark:border-white/10 dark:text-gray-300 dark:hover:bg-white/10"
+      className="relative inline-flex h-11 w-11 items-center justify-center rounded-md border md:h-9 md:w-9 border-gray-200 bg-background text-gray-600 transition-colors hover:bg-gray-200 dark:border-white/10 dark:text-gray-300 dark:hover:bg-white/10"
       aria-label="Toggle theme"
     >
       <Sun className="h-[1.2rem] w-[1.2rem] rotate-0 scale-100 transition-all dark:-rotate-90 dark:scale-0" />

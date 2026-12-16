@@ -27,7 +27,7 @@ export default function Home() {
   return (
     <>
       {/* Backdrop comes from components/BackgroundCanvas.tsx, site-wide. */}
-      <section className="relative min-h-[calc(100dvh-18rem)] flex items-center justify-center overflow-hidden">
+      <section className="relative min-h-[calc(100dvh-18rem)] flex items-center justify-center overflow-hidden py-8">
         {/* Readability vignette, wherever the animated background lands. */}
         <div
           aria-hidden
@@ -59,7 +59,7 @@ export default function Home() {
               <div
                 className={`${styles.surface} surface mt-4 max-w-2xl mx-auto p-6`}
               >
-                <div className="text-xl text-gray-800 dark:text-gray-200 font-medium">
+                <div className="text-xl text-balance text-gray-800 dark:text-gray-200 font-medium">
                   <CachedMDX source={content} />
                 </div>
               </div>
@@ -68,11 +68,13 @@ export default function Home() {
             <div
               className={`${styles.cta} mt-10 flex flex-col sm:flex-row items-center justify-center gap-4`}
             >
-              <div className="inline-block">
+              {/* Stacked on phones: one width, one height (transparent border
+                  matches the outline pill's). */}
+              <div className="w-full max-w-xs sm:w-auto">
                 <Link
                   prefetch={false}
                   href="/portfolio"
-                  className="pill-solid group px-8 py-4 text-base"
+                  className="pill-solid group w-full justify-center border border-transparent px-8 py-4 text-base [background-origin:border-box] sm:w-auto"
                 >
                   View Portfolio{' '}
                   <ArrowRight
@@ -81,11 +83,11 @@ export default function Home() {
                   />
                 </Link>
               </div>
-              <div className="inline-block">
+              <div className="w-full max-w-xs sm:w-auto">
                 <Link
                   prefetch={false}
                   href="/contact"
-                  className="pill-outline px-8 py-4 text-base"
+                  className="pill-outline w-full justify-center px-8 py-4 text-base sm:w-auto"
                 >
                   Contact Me
                 </Link>

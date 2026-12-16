@@ -220,11 +220,11 @@ export default function Navbar({ monogram }: { monogram: string }) {
           </nav>
 
           {/* Mobile Menu Button */}
-          <div className="md:hidden flex items-center space-x-4">
+          <div className="md:hidden flex items-center gap-2">
             <ThemeToggle />
             <button
               ref={menuButtonRef}
-              className="p-2 text-gray-600 dark:text-gray-300"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-gray-200 bg-background text-gray-600 transition-colors hover:bg-gray-200 dark:border-white/10 dark:text-gray-300 dark:hover:bg-white/10"
               onClick={() => {
                 setIsOpen(!isOpen);
               }}
@@ -232,7 +232,11 @@ export default function Navbar({ monogram }: { monogram: string }) {
               aria-expanded={isOpen}
               aria-controls="mobile-menu"
             >
-              {isOpen ? <X size={24} /> : <Menu size={24} />}
+              {isOpen ? (
+                <X className="h-[1.2rem] w-[1.2rem]" />
+              ) : (
+                <Menu className="h-[1.2rem] w-[1.2rem]" />
+              )}
             </button>
           </div>
         </div>
@@ -253,7 +257,7 @@ export default function Navbar({ monogram }: { monogram: string }) {
         <div className="min-h-0 overflow-hidden">
           <nav
             aria-label="Main"
-            className="bg-background border-t border-gray-200 dark:border-white/10 px-4 pt-2 pb-6 space-y-1"
+            className="bg-background border-y border-gray-200 dark:border-white/10 px-4 pt-2 pb-6 space-y-1 shadow-lg"
           >
             {links.map((link) => (
               <Link

@@ -27,14 +27,14 @@ export default function Footer() {
             </Link>
           </div>
 
-          <div className="flex space-x-6">
+          <div className="flex gap-6">
             {socials.map(({ name, href, Icon }) => (
               <a
                 key={name}
                 href={href}
                 target="_blank"
                 rel={`${siteConfig.profileUrls.includes(href) ? 'me ' : ''}noopener`}
-                className="text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white transition-colors"
+                className="-m-3 p-3 text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white transition-colors"
               >
                 <span className="sr-only">{name}</span>
                 <Icon size={20} />
@@ -50,7 +50,7 @@ export default function Footer() {
         target="_blank"
         rel="noopener"
         title="Built with professional-portfolio"
-        className="absolute bottom-4 left-4 inline-flex h-9 w-9 items-center justify-center text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white transition-colors"
+        className="absolute bottom-4 left-4 inline-flex h-11 w-11 items-center justify-center text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white transition-colors"
       >
         <span className="sr-only">Built with professional-portfolio</span>
         <CodeXml className="h-[1.1rem] w-[1.1rem]" aria-hidden />
