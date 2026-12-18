@@ -18,7 +18,7 @@
     "test": "node --test tests/*.test.ts"
   },
   "dependencies": {
-    "@shikijs/rehype": "^4.6.0",
+    "@shikijs/rehype": "^4.6.1",
     "@shikijs/themes": "^4.6.0",
     "@shikijs/transformers": "^4.6.0",
     "beautiful-mermaid": "^1.1.3",
