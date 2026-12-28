@@ -79,6 +79,8 @@ const nextConfig: NextConfig = {
     ];
   },
   output: 'standalone',
+  // The site reads no request bodies; by default Next holds up to 10 MB of each.
+  experimental: { proxyClientMaxBodySize: '1kb' },
 };
 
 export default nextConfig;

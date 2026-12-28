@@ -4,9 +4,9 @@
  * `viewport` export, and the lib/site.ts version token.
  */
 import { theme } from './site-env.ts';
-import { THEMES, type Theme } from './themes.ts';
+import { THEMES } from './themes.ts';
 
-export const THEME: Theme = THEMES[theme()];
+export const THEME = THEMES[theme()];
 
 export const ACCENT = {
   from: THEME['--accent-from'],
