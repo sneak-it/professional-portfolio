@@ -24,7 +24,7 @@ import PostMeta from '@/components/PostMeta';
 import Stats, { Stat } from '@/components/Stats';
 import Surface from '@/components/Surface';
 import Timeline, { Milestone } from '@/components/Timeline';
-import { isLocalSrc, localImageDimensions } from '@/lib/image';
+import { isLocalSrc, loadableCover, localImageDimensions } from '@/lib/image';
 import { isExternalHref, isSafeHref } from '@/lib/href';
 import { BLOCKED_TAGS, type ComponentName } from '@/lib/harden';
 import { contentDir } from '@/lib/content';
@@ -303,6 +303,12 @@ function SafeCoverCard(props: ComponentPropsWithoutRef<typeof CoverCard>) {
   return isSafeHref(props.href) ? <CoverCard {...props} /> : null;
 }
 
+async function SafeCoverImage(
+  props: ComponentPropsWithoutRef<typeof CoverImage>,
+) {
+  return <CoverImage {...props} src={await loadableCover(props.src)} />;
+}
+
 export const mdxComponents = {
   a: SafeLink,
   img: SafeImage,
@@ -319,7 +325,7 @@ export const mdxComponents = {
   // Server components only
   Container,
   CoverCard: SafeCoverCard,
-  CoverImage,
+  CoverImage: SafeCoverImage,
   EmptyState,
   IconBadge,
   PostMeta,

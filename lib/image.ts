@@ -56,8 +56,7 @@ interface Size {
 
 interface Measured extends Size {
   mtimeMs: number;
-  alpha: boolean;
-  // Set by coverFit on first use.
+  // Set by measureCover on first use.
   opaque?: boolean;
 }
 
@@ -75,8 +74,7 @@ async function measure(imagePath: string): Promise<Measured> {
   const cached = dimensionCache.get(imagePath);
   if (cached && cached.mtimeMs === mtimeMs) return cached;
 
-  const { width, height, orientation, hasAlpha } =
-    await sharp(imagePath).metadata();
+  const { width, height, orientation } = await sharp(imagePath).metadata();
   if (!width || !height) throw new Error(`no dimensions in ${imagePath}`);
 
   // Served pixels: quarter-turns (orientations 5-8) applied, long edge capped at
@@ -88,7 +86,6 @@ async function measure(imagePath: string): Promise<Measured> {
     mtimeMs,
     width: Math.round(w * scale),
     height: Math.round(h * scale),
-    alpha: hasAlpha,
   };
 
   // Insertion-ordered eviction: a long-lived container serving a bind-mounted,
@@ -99,6 +96,30 @@ async function measure(imagePath: string): Promise<Measured> {
   }
   dimensionCache.set(imagePath, entry);
   return entry;
+}
+
+/**
+ * `measure`, and a decode of the pixels, about 35 ms the first time. Throws on a
+ * damaged file: one cut short still has a good header.
+ */
+async function measureCover(file: string): Promise<Measured> {
+  const m = await measure(file);
+  m.opaque ??= await isOpaque(file);
+  return m;
+}
+
+/** A cover's `src`, or '' if its file is missing or damaged: then it has none. */
+export async function loadableCover(
+  src: string | null | undefined,
+): Promise<string> {
+  const file = mediaFilePath(src);
+  if (!src || file === null) return '';
+  try {
+    await measureCover(file);
+    return src;
+  } catch {
+    return '';
+  }
 }
 
 // Extensions `imageDimensions` can measure.
@@ -168,8 +189,7 @@ export async function coverFit(
   if (file === null) return null;
   let m: Measured;
   try {
-    m = await measure(file);
-    m.opaque ??= m.alpha ? await isOpaque(file) : true;
+    m = await measureCover(file);
   } catch {
     return null;
   }

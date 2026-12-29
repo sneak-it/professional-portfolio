@@ -8,7 +8,7 @@ import PageHeader from '@/components/PageHeader';
 import SectionNote from '@/components/SectionNote';
 import { GitHubIcon } from '@/components/icons/BrandIcons';
 import type { ProjectSummary } from '@/lib/portfolio';
-import { coverFit, coverSizes } from '@/lib/image';
+import { coverFit, coverSizes, loadableCover } from '@/lib/image';
 
 const SIZES =
   '(max-width: 48rem) 100vw, (max-width: 64rem) 50vw, (max-width: 80rem) 33vw, 24rem';
@@ -28,9 +28,10 @@ export default async function SectionProjectList({
 }) {
   const covers = await Promise.all(
     projects.map(async (p) => {
-      const fit = await coverFit(p.coverImage, 4 / 3);
-      const sizes = fit ? SIZES : await coverSizes(p.coverImage, SIZES, 4 / 3);
-      return { fit, sizes };
+      const src = await loadableCover(p.coverImage);
+      const fit = await coverFit(src, 4 / 3);
+      const sizes = fit ? SIZES : await coverSizes(src, SIZES, 4 / 3);
+      return { src, fit, sizes };
     }),
   );
   return (
@@ -60,7 +61,7 @@ export default async function SectionProjectList({
                   className="relative photo-edge aspect-[4/3] overflow-hidden block"
                 >
                   <CoverImage
-                    src={project.coverImage}
+                    src={covers[index]?.src}
                     alt=""
                     priority={index === 0}
                     sizes={covers[index]?.sizes ?? SIZES}

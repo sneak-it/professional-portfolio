@@ -51,7 +51,7 @@ An empty folder is not an error. The gallery renders with "No images in this gal
 | `description` | yes | Subheading and meta description |
 | `date` | no | Sorts the gallery within the Photography listing, newest first |
 | `updated` | no | Your last change to the title, description, or alt text. Added, removed, or replaced photos count on their own |
-| `coverImage` | no | Card image for the listing. Defaults to the first file in the folder |
+| `coverImage` | no | Card image for the listing. Defaults to the first file in the folder, also when the file it names is missing |
 | `alt` | no | Per-file alt text, keyed by filename |
 | `draft` | no | `true`, or any value but `false`, hides it from listings while keeping the URL reachable |
 
@@ -221,7 +221,7 @@ immediately, give the file a new name, and update `coverImage` if it named the o
 | Gallery 404s | No MDX file at `content/portfolio/photography/<slug>.mdx`, or one with no readable `title`, often because a `---` line is missing or mistyped. The server log names the file |
 | "No images in this gallery yet" | Folder missing, empty, or named differently from the MDX file |
 | One photo missing from an otherwise fine gallery | Unsupported extension (`.heic`, `.tif`, `.raw`, `.dng`), or an unreadable file. The server logs `Error reading image dimensions for …` |
-| Listing card shows a gradient instead of a photo | `coverImage` points at a path with no file, and the folder is empty |
+| Listing card shows a gradient instead of a photo | The folder is empty, or the cover photo is damaged. `npm run check:content` reports a damaged `coverImage`, but not a damaged first photo |
 | Photo appears sideways | Report it. Orientation is applied server-side, so this would be a bug rather than a metadata problem |
 | Old version of a replaced photo persists | Optimizer and CDN caches; see [Replacing and removing](#replacing-and-removing) |
 | `unknown frontmatter key` from `check:content` | Only the fields in the table above are recognised |

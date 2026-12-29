@@ -104,8 +104,8 @@ none): missing required fields, unknown keys (a typo'd `catgeory:`
 otherwise does nothing), unparseable dates, a `draft` that is the string `'true'` rather
 than a boolean, a list where text belongs or text where a list belongs (the page would
 drop the value), About skills and interests with no `name`, a cover image with no file
-under `media/`, and colliding tag spellings. Also prints the full tag vocabulary with
-counts. Exits non-zero on error.
+under `media/` or a damaged one, and colliding tag spellings. Also prints the full tag
+vocabulary with counts. Exits non-zero on error.
 
 ## Drafts and scheduled posts
 
@@ -227,7 +227,8 @@ copy one, rename it, edit.
    A cover is cropped to fill its card. One that is transparent, much wider or taller
    than its card, or under 640 px wide is shown whole instead: on a light panel if
    transparent, otherwise over a blurred copy of itself. It is never drawn larger than
-   its own pixels, so for a logo, use an SVG: it stays sharp at any size.
+   its own pixels, so for a logo, use an SVG: it stays sharp at any size. A cover whose
+   file is missing or damaged counts as no cover.
 
 3. Write the body: features, the story of the work, and anything else, laid out as
    [cards](#cards).

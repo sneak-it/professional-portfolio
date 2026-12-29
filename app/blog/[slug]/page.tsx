@@ -5,11 +5,19 @@ import { CachedMDX } from '@/components/MDXComponents';
 import JsonLd from '@/components/JsonLd';
 import { blogPostingJsonLd, breadcrumbJsonLd } from '@/lib/jsonld';
 import { pageMetadata } from '@/lib/metadata';
+import { loadableCover } from '@/lib/image';
 import { notFound } from 'next/navigation';
 
 // Rendered per request so posts added, edited, or removed in the bind-mounted
 // content/ dir are served immediately, and so the runtime site config applies.
 export const dynamic = 'force-dynamic';
+
+async function loadPost(slug: string) {
+  const post = getPostBySlug(slug);
+  if (!post) return null;
+  const image = await loadableCover(post.meta.image);
+  return { ...post, meta: { ...post.meta, image } };
+}
 
 export async function generateMetadata({
   params,
@@ -17,7 +25,7 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const post = getPostBySlug(slug);
+  const post = await loadPost(slug);
 
   if (!post) {
     return {};
@@ -46,7 +54,7 @@ export default async function BlogPost({
   params: Promise<{ slug: string }>;
 }) {
   const resolvedParams = await params;
-  const post = getPostBySlug(resolvedParams.slug);
+  const post = await loadPost(resolvedParams.slug);
 
   if (!post) {
     notFound();

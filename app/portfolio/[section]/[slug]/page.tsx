@@ -9,7 +9,9 @@ import {
   getSection,
   getProjectItem,
   getPhotographyGallery,
+  type SectionSlug,
 } from '@/lib/portfolio';
+import { loadableCover } from '@/lib/image';
 import { breadcrumbJsonLd, galleryJsonLd, projectJsonLd } from '@/lib/jsonld';
 import { pageMetadata } from '@/lib/metadata';
 import ProjectDetailClient from './ProjectDetailClient';
@@ -17,6 +19,12 @@ import ProjectDetailClient from './ProjectDetailClient';
 // Rendered per request so items added, edited, or removed in the bind-mounted
 // content/ dir are served immediately, and so the runtime site config applies.
 export const dynamic = 'force-dynamic';
+
+async function loadProject(section: SectionSlug, slug: string) {
+  const project = getProjectItem(section, slug);
+  if (!project) return null;
+  return { ...project, coverImage: await loadableCover(project.coverImage) };
+}
 
 export async function generateMetadata({
   params,
@@ -30,7 +38,7 @@ export async function generateMetadata({
   const item =
     config.type === 'gallery'
       ? await getPhotographyGallery(slug)
-      : getProjectItem(config.slug, slug);
+      : await loadProject(config.slug, slug);
   if (!item) return {};
 
   const url = `/portfolio/${config.slug}/${item.slug}`;
@@ -93,7 +101,7 @@ export default async function PortfolioItemPage({
   }
 
   // Technology Consulting / Open Source: project-style write-up.
-  const project = getProjectItem(config.slug, slug);
+  const project = await loadProject(config.slug, slug);
   if (!project) notFound();
 
   const path = `/portfolio/${config.slug}/${project.slug}`;

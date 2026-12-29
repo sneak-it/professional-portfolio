@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import CoverImage from '@/components/CoverImage';
-import { coverFit, coverSizes } from '@/lib/image';
+import { coverFit, coverSizes, loadableCover } from '@/lib/image';
 
 // Width over height of an `aspect-*` class; Infinity (never widened) if unknown.
 function boxAspect(aspect: string): number {
@@ -38,8 +38,9 @@ export default async function CoverCard({
   badge?: ReactNode;
 }) {
   const box = boxAspect(aspect);
+  const src = await loadableCover(coverImage);
   // Photo-led: a photo survives a deeper crop than a screenshot.
-  const fit = await coverFit(coverImage, box, 0.5);
+  const fit = await coverFit(src, box, 0.5);
   return (
     <Link
       prefetch={false}
@@ -47,10 +48,10 @@ export default async function CoverCard({
       className={`not-prose group block relative photo-edge rounded-3xl overflow-hidden ${aspect} bg-gray-100 dark:bg-gray-900`}
     >
       <CoverImage
-        src={coverImage}
+        src={src}
         alt=""
         priority={priority}
-        sizes={fit ? sizes : await coverSizes(coverImage, sizes, box)}
+        sizes={fit ? sizes : await coverSizes(src, sizes, box)}
         fit={fit}
         className="transition-transform duration-700 group-hover:scale-105"
       />

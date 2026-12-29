@@ -10,7 +10,7 @@ import {
 } from '@/lib/mdx';
 import BlogList from '@/components/BlogList';
 import { getBlogPage } from '@/lib/blog';
-import { coverFit, localImageDimensions } from '@/lib/image';
+import { coverFit, loadableCover, localImageDimensions } from '@/lib/image';
 import { pageMetadata } from '@/lib/metadata';
 
 // Rendered per request: the bind-mounted content/ dir and the runtime site
@@ -109,14 +109,15 @@ export default async function Blog({
   const start = (currentPage - 1) * POSTS_PER_PAGE;
   const listed = await Promise.all(
     posts.slice(start, start + POSTS_PER_PAGE).map(async (post) => {
-      const dims = post.meta.image
-        ? await localImageDimensions(post.meta.image)
-        : null;
-      if (!dims) return post;
+      const image = await loadableCover(post.meta.image);
+      const dims = await localImageDimensions(image);
       return {
         ...post,
-        coverAspect: dims.width / dims.height,
-        coverFit: await coverFit(post.meta.image),
+        meta: { ...post.meta, image },
+        ...(dims && {
+          coverAspect: dims.width / dims.height,
+          coverFit: await coverFit(image),
+        }),
       };
     }),
   );

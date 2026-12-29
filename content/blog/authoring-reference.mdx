@@ -27,7 +27,7 @@ Only `title` and `date` are required. This file sets all of them:
 | `title` | `Authoring Reference` | Required. The `<h1>` and the `<title>` |
 | `date` | `2026-08-18` | Required. Sorts the archive; a future date schedules the post |
 | `updated` | `2026-08-21` | Shows a revision line, sets `dateModified` |
-| `image` | `cover-demo.png` | Cover, under `media/`. Raster only, see below |
+| `image` | `cover-demo.png` | Cover, under `media/`; see below |
 | `tags` | four of them | The only taxonomy: filter chips plus `keywords` |
 | `excerpt` | overridden | Derived from the first paragraph when omitted |
 | `readTime` | `12 min read` | Derived from the word count when omitted |
@@ -38,10 +38,10 @@ Only `title` and `date` are required. This file sets all of them:
 out and the pipeline derives them from the body, ignoring fenced code and
 anything the page does not show, such as a comment.
 
-<Callout type="warn" title="Cover images must be raster">
-  A cover goes through `next/image`, and SVG optimisation is disabled, so an
-  `.svg` cover returns a 400 and renders nothing. Use `.png`, `.jpg`, or
-  `.webp` for `image:`. Inline body images have no such limit.
+<Callout type="note" title="When a cover cannot load">
+  A cover can be a `.jpg`, `.png`, `.webp`, `.gif`, or `.svg` file. If the file is
+  missing or damaged, the post shows the accent gradient instead, and
+  `npm run check:content` names it.
 </Callout>
 
 ## Text

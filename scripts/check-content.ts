@@ -12,7 +12,7 @@ import {
   listMdxSlugs,
   readMdxFile,
 } from '../lib/content.ts';
-import { mediaFilePath } from '../lib/image.ts';
+import { loadableCover, mediaFilePath } from '../lib/image.ts';
 import { mdxPlugins, mdxProblem } from '../lib/mdx-plugins.ts';
 import { PORTFOLIO_SECTIONS } from '../lib/portfolio.ts';
 import { slugify } from '../lib/slug.ts';
@@ -218,6 +218,8 @@ async function checkFile(dir: string, slug: string, schema: Schema) {
       );
     } else if (!fs.existsSync(full)) {
       error(file, `${schema.image} "${src}" has no file under media/`);
+    } else if ((await loadableCover(src)) === '') {
+      error(file, `${schema.image} "${src}" is damaged or not an image`);
     }
   }
 

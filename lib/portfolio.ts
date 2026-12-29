@@ -1,6 +1,11 @@
 import fs from 'fs';
 import path from 'path';
-import { imageDimensions, mediaDir } from './image.ts';
+import {
+  imageDimensions,
+  loadableCover,
+  mediaDir,
+  mediaFilePath,
+} from './image.ts';
 import {
   contentDir,
   isDraft,
@@ -212,11 +217,13 @@ export function galleryPhotosChanged(slug: string): Date | undefined {
 }
 
 /**
- * Cover src without dimension reads: frontmatter, else the first image in the
- * gallery folder, else empty (CoverImage's gradient fallback).
+ * Cover src without dimension reads: frontmatter if its file exists, else the
+ * first image in the gallery folder, else empty (CoverImage's gradient fallback).
  */
 function galleryCoverSrc(slug: string, coverImage: unknown): string {
-  if (typeof coverImage === 'string' && coverImage) return coverImage;
+  const own = text(coverImage, '');
+  const file = mediaFilePath(own);
+  if (file !== null && fs.existsSync(file)) return own;
   const first = listGalleryImageFiles(slug)[0];
   return first ? photoSrc(slug, first) : '';
 }
@@ -283,7 +290,9 @@ export async function getPhotographyGallery(
       alt: image.alt || `${title}, photo ${i + 1} of ${all.length}`,
     }),
   );
-  const coverImage = text(data.coverImage, '') || images[0]?.src || '';
+  const coverImage =
+    (await loadableCover(text(data.coverImage, ''))) ||
+    (await loadableCover(images[0]?.src));
 
   return {
     section: 'photography',

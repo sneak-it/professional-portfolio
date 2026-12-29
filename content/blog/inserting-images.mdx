@@ -17,7 +17,7 @@ Every post has two distinct kinds of images: the cover shown in the header, and 
 
 The cover is not written in the body. It comes from the `image` field in the frontmatter above, and renders through `next/image`. This post ships without one, so the header shows the accent-gradient fallback instead; set `image: '/media/images/blog/cover.jpg'` to use a real file.
 
-Covers must sit under `/media/` and carry no query string, which is what `images.localPatterns` in `next.config.ts` permits. The optimizer refuses anything else, so the cover never renders. Note also that `next/image` refuses SVG unless `dangerouslyAllowSVG` is enabled, which it is not, so covers need a raster format.
+Covers must sit under `/media/` and carry no query string, which is what `images.localPatterns` in `next.config.ts` permits. Anything else, and a file that is missing or damaged, shows the accent gradient instead. An SVG cover works too: it is sent as it is, without passing through the optimizer.
 
 ## Inline images
 
@@ -47,7 +47,7 @@ Every image on this site comes from this origin. The CSP sets `img-src 'self'` w
 
 That is deliberate. It keeps the image optimizer from acting as a server-side fetcher that anonymous requests can aim at other hosts, and it removes a whole class of confusion where a cover silently renders blank because the remote host redirected somewhere the CSP does not list.
 
-The practical rule: put the file under `media/images/` (or `media/portfolio/` for galleries) and reference it root-relative. Inline images may be SVG, since they render as a plain `<img>`; covers go through `next/image` and must be raster.
+The practical rule: put the file under `media/images/` (or `media/portfolio/` for galleries) and reference it root-relative. Covers and inline images may both be SVG.
 
 Spaces and accents in a file name work as they are in `image` and in `Figure`. In a plain Markdown image, write a space as `%20`. Everywhere, write `#` as `%23`, `?` as `%3F`, and `%` as `%25`, because those three have their own meaning in an address.
 
