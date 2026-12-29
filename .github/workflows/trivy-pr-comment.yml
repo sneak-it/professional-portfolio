@@ -21,13 +21,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # Same-repo PRs only, so the artifact always comes from code pushed with write access.
+    # A newer push cancels the run and reports for itself.
     if: >-
       github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion != 'cancelled' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
       github.event.workflow_run.pull_requests[0]
     steps:
       - name: Download Trivy report artifact
-        id: download
         uses: actions/download-artifact@v8
         continue-on-error: true   # CI may not have produced one (e.g. build failed early)
         with:
@@ -37,7 +38,6 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Post/update sticky PR comment
-        if: steps.download.outcome == 'success'
         uses: actions/github-script@v9
         with:
           script: |
@@ -47,12 +47,18 @@ jobs:
             };
 
             const { owner, repo } = context.repo;
-            const issue_number = context.payload.workflow_run.pull_requests[0].number;
+            const run = context.payload.workflow_run;
+            const issue_number = run.pull_requests[0].number;
 
             const LIMIT = 55000;
-            const failed = read('trivy-outcome.txt') === 'failure';
+            // Empty when there is no artifact, `skipped` when an earlier step failed.
+            const outcome = read('trivy-outcome.txt');
             const report = read('trivy-report.txt');
-            const status = failed ? '❌ HIGH/CRITICAL findings' : '✅ no HIGH/CRITICAL findings';
+            // Findings and a crashed scan both exit 1, but only findings leave a report.
+            const status = outcome === 'success' ? '✅ no HIGH/CRITICAL findings'
+              : outcome !== 'failure' ? '⚠️ no scan result'
+              : report ? '❌ HIGH/CRITICAL findings'
+              : '❌ the scan failed';
             const block = report.length > LIMIT
               ? report.slice(0, LIMIT) + '\n... (truncated; see the CI run summary for the full report)'
               : report;
@@ -60,13 +66,14 @@ jobs:
             const fence = '`'.repeat(Math.max(3, ...(block.match(/`+/g) || []).map(s => s.length + 1)));
             const details = report
               ? `<details><summary>Full report</summary>\n\n${fence}\n${block}\n${fence}\n\n</details>`
-              : '_No report output was produced._';
+              : `See the [CI run](${run.html_url}).`;
 
             const marker = '<!-- trivy-image-scan -->';
-            const body = `${marker}\n### 🛡️ Trivy image scan — ${status}\n\n${details}`;
+            const body = `${marker}\n### 🛡️ Trivy image scan: ${status} (${run.head_sha.slice(0, 7)})\n\n${details}`;
 
-            const { data: comments } = await github.rest.issues.listComments({ owner, repo, issue_number });
-            const existing = comments.find(c => c.body && c.body.includes(marker));
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number, per_page: 100 });
+            // Anyone can post the marker, and could later edit a result written into their comment.
+            const existing = comments.find(c => c.user?.login === 'github-actions[bot]' && c.body?.includes(marker));
             if (existing) {
               await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
             } else {

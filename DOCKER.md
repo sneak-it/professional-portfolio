@@ -39,7 +39,7 @@ For a quick local look without a proxy, use the `docker run` command under
 ## Image
 
 `:latest` and `:<version>` are releases; `:dev` follows `main`. All are published only
-after the tests, the image scan, and a test start on x64 and ARM pass. The latest
+after the tests pass, and an image scan and a test start pass on both x64 and ARM. The latest
 release is rebuilt weekly to pick up base image fixes; older versions are not. The image
 runs as `nonroot` (uid 65532) and reads the mounts through their world-read bits, which
 a default umask sets. If a tree genuinely is unreadable, the site renders empty and logs

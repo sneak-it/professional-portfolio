@@ -53,7 +53,7 @@ jobs:
     needs: quality
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # Not workflow-wide, so nothing `quality` installs can publish an image.
+    # Not workflow-wide, so neither `quality` nor the scanner can publish an image.
     permissions:
       contents: read
       packages: write
@@ -102,26 +102,27 @@ jobs:
           provenance: true
           sbom: true
 
-      # Exits 1 on HIGH/CRITICAL findings, which leaves the digest pushed but untagged.
-      - name: Scan image
-        uses: ./.github/actions/trivy-scan
-        with:
-          image-ref: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
-          registry-username: ${{ github.actor }}
-          registry-password: ${{ secrets.GITHUB_TOKEN }}
-
-  # On both platforms the image is published for.
-  start:
-    name: Start Image (${{ matrix.runner }})
+  # On both platforms the image is published for. A failure leaves the digest untagged.
+  check:
+    name: Check Image (${{ matrix.platform }})
     needs: build
     strategy:
+      # One platform's findings must not cancel the other's report.
+      fail-fast: false
       matrix:
-        runner: [ubuntu-latest, ubuntu-24.04-arm]
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-latest
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
       packages: read
+    env:
+      # Trivy scans linux/amd64 on every machine unless told otherwise.
+      TRIVY_PLATFORM: ${{ matrix.platform }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -133,15 +134,23 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # Exits 1 on HIGH/CRITICAL findings.
+      - name: Scan image
+        uses: ./.github/actions/trivy-scan
+        with:
+          image-ref: ${{ env.IMAGE }}@${{ needs.build.outputs.digest }}
+          registry-username: ${{ github.actor }}
+          registry-password: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Start image
         uses: ./.github/actions/start-image
         with:
           image-ref: ${{ env.IMAGE }}@${{ needs.build.outputs.digest }}
 
-  # Skipped unless the scan and both starts passed.
+  # Skipped unless both platforms passed.
   tag:
     name: Tag Image
-    needs: [build, start]
+    needs: [build, check]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
