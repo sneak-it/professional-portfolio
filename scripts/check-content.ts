@@ -233,7 +233,7 @@ async function checkFile(dir: string, slug: string, schema: Schema) {
   }
 
   if (isDraft(data)) {
-    const scheduled = data.draft !== true;
+    const scheduled = !isDraft({ draft: data.draft });
     notes.push(
       `${file}: ${scheduled ? `scheduled for ${String(data.date)}` : 'draft'}`,
     );

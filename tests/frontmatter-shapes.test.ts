@@ -26,6 +26,14 @@ fs.writeFileSync(
   "---\ntitle: 'Unlabeled'\ndescription: 'x'\nlink: 'https://example.com'\n---\n",
 );
 fs.writeFileSync(
+  path.join(projects, 'wip.mdx'),
+  "---\ntitle: 'WIP'\ndescription: 'x'\ndraft: yes\n---\n",
+);
+fs.writeFileSync(
+  path.join(projects, 'later.mdx'),
+  "---\ntitle: 'Later'\ndescription: 'x'\ndate: '2999-01-01'\ndraft: false\n---\n",
+);
+fs.writeFileSync(
   path.join(root, 'about.mdx'),
   "---\nskillHeading: 'Toolbox'\ninterestsHeading: 'Outside work'\nskills:\n  - name: 'Ops'\n    icon: ops\n    item:\n      - 'Docker'\n  - just a string\n  - null\ninterests:\n  - icon: server\n    blurb: 'no name'\n  - name: 'Homelab'\n    icon: server\n    blurb:\n      - 'a list'\n---\nBio.\n",
 );
@@ -79,6 +87,7 @@ void test('check:content names each slip', () => {
     'tech must be a list of strings',
     'unknown frontmatter key "features"',
     'link must be text, not a number (quote it)',
+    'draft must be a boolean, got string ("yes")',
     'unknown frontmatter key "challenges"',
     'image must be text, not nested keys',
     'unknown frontmatter key "skillHeading"',
@@ -91,5 +100,7 @@ void test('check:content names each slip', () => {
     assert.ok(run.stderr.includes(message), message);
   }
   // And nothing else: the valid keys and entries raise no false positives.
-  assert.match(run.stderr, /^11 error\(s\):$/m);
+  assert.match(run.stderr, /^12 error\(s\):$/m);
+  assert.match(run.stdout, /wip\.mdx: draft$/m);
+  assert.match(run.stdout, /later\.mdx: scheduled for 2999-01-01$/m);
 });

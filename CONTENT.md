@@ -110,7 +110,9 @@ counts. Exits non-zero on error.
 ## Drafts and scheduled posts
 
 `draft: true` in the frontmatter of any `.mdx` file drops it from the listings, section
-counts, and sitemap, but keeps it reachable at its own URL with `noindex, nofollow`.
+counts, and sitemap, but keeps it reachable at its own URL with `noindex, nofollow`. Any
+other value except `false` does the same, so `draft: yes` stays hidden too. A misspelled
+key, such as `drafts: true`, does not: only `check:content` catches that.
 
 A future `date` does the same, so a post publishes itself once that date arrives. Nothing
 is scheduled server-side: each request re-reads the file.

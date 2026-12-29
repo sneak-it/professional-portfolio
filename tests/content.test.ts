@@ -96,10 +96,14 @@ void test('readMdxFile re-reads a file after it changes', () => {
   }
 });
 
-void test('isDraft only accepts the literal true', () => {
-  assert.equal(isDraft({ draft: true }), true);
-  assert.equal(isDraft({ draft: 'true' }), false);
-  assert.equal(isDraft({ draft: 1 }), false);
+// A post hidden by mistake is easier to undo than one published by mistake.
+void test('isDraft takes any draft value except false or nothing', () => {
+  for (const draft of [true, 'true', 'yes', 'ture', 'false', 1, 0, [], {}]) {
+    assert.equal(isDraft({ draft }), true, JSON.stringify(draft));
+  }
+  for (const draft of [false, null, undefined, '']) {
+    assert.equal(isDraft({ draft }), false, JSON.stringify(draft));
+  }
   assert.equal(isDraft({}), false);
 });
 

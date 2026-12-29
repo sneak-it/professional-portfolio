@@ -113,11 +113,12 @@ export function readMdxFile(
 }
 
 /**
- * `draft: true`, or a `date` still in the future, keeps a file out of every
- * listing. A missing or unparseable date is not a draft.
+ * Any `draft` but false or nothing, or a `date` still in the future, keeps a
+ * file out of every listing. A missing or unparseable date is not a draft.
  */
 export function isDraft(data: Record<string, unknown>): boolean {
-  if (data.draft === true) return true;
+  const { draft } = data;
+  if (draft != null && draft !== '' && draft !== false) return true;
   const at = Date.parse(typeof data.date === 'string' ? data.date : '');
   return Number.isFinite(at) && at > Date.now();
 }
