@@ -80,7 +80,11 @@ export default async function PortfolioItemPage({
           backLabel={`Back to ${config.name}`}
           note={
             config.note ? (
-              <CachedMDX source={config.note} file="portfolio.mdx" />
+              <CachedMDX
+                source={config.note}
+                file="portfolio.mdx"
+                field={`sections.${config.slug}.note`}
+              />
             ) : undefined
           }
         />

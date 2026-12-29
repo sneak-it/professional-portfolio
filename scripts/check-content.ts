@@ -122,14 +122,14 @@ function checkText(file: string, key: string, value: unknown) {
 /** MDX the page would replace with its fallback line. */
 async function checkMdx(
   file: string,
-  what: string,
   source: string,
-  cards = false,
+  { cards = false, field = '' } = {},
 ) {
   try {
     await serialize(source, { mdxOptions: mdxPlugins(cards) });
   } catch (e) {
-    error(file, `${what} does not compile: ${mdxProblem(e, source, file)}`);
+    const why = mdxProblem(e, source, file, field);
+    error(file, `${field || 'body'} does not compile: ${why}`);
   }
 }
 
@@ -229,7 +229,7 @@ async function checkFile(dir: string, slug: string, schema: Schema) {
   if (schema.tags) checkTags(file, data.tags);
 
   if (schema.bodyCards !== null) {
-    await checkMdx(file, 'body', parsed.content, schema.bodyCards);
+    await checkMdx(file, parsed.content, { cards: schema.bodyCards });
   }
 
   if (isDraft(data)) {
@@ -256,7 +256,7 @@ async function checkPageBody(name: string) {
   if (!fs.existsSync(file)) return;
   const parsed = readMdxFile(contentDir(), name);
   if (parsed === null) error(file, 'unreadable or unparseable');
-  else await checkMdx(file, 'body', parsed.content);
+  else await checkMdx(file, parsed.content);
 }
 
 /** about.mdx: values and entries the About page would skip or show empty. */
@@ -293,7 +293,7 @@ async function checkAbout() {
       }
     });
   }
-  await checkMdx(file, 'body', parsed.content);
+  await checkMdx(file, parsed.content);
 }
 
 /** blog.mdx: unknown keys, and a description the page would drop. */
@@ -347,7 +347,7 @@ async function checkPortfolioPage() {
         }
       }
       if (typeof copy.note === 'string') {
-        await checkMdx(file, `sections.${slug}.note`, copy.note);
+        await checkMdx(file, copy.note, { field: `sections.${slug}.note` });
       }
     }
   }

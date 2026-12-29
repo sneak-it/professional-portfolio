@@ -70,7 +70,21 @@ void test('check:content names each body and note that does not compile', () => 
   write('portfolio/photography/ignored.mdx', `${meta}I <3 this`);
   write(
     'portfolio.mdx',
-    "---\nsections:\n  photography:\n    note: 'a <3 b'\n---\n",
+    [
+      '---',
+      'sections:',
+      '  open-source:',
+      "    note: 'It''s <3 it'",
+      '  photography:',
+      "    note: 'It''s <3 it'",
+      '  technology-consulting:',
+      '    note: |',
+      '      Fine.',
+      '      I <3 it.',
+      "# It's <3 it",
+      '---',
+      '',
+    ].join('\n'),
   );
   const run = spawnSync(
     process.execPath,
@@ -85,9 +99,11 @@ void test('check:content names each body and note that does not compile', () => 
     /about\.mdx: body does not compile: Unexpected end of file.* \(line 1\)$/m,
     /bad\.mdx: body does not compile: Expected a closing tag for `<Card>` \(line 6\)$/m,
     /bad\.mdx: body does not compile: Unexpected closing tag `<\/i>`.* \(line 5\)$/m,
-    /portfolio\.mdx: sections\.photography\.note does not compile: Unexpected.* \(line 4\)$/m,
+    /portfolio\.mdx: sections\.open-source\.note does not compile: Unexpected.* \(starts on line 4\)$/m,
+    /portfolio\.mdx: sections\.photography\.note does not compile: Unexpected.* \(starts on line 6\)$/m,
+    /portfolio\.mdx: sections\.technology-consulting\.note does not compile: Unexpected.* \(starts on line 8\)$/m,
   ]) {
     assert.match(run.stderr, message);
   }
-  assert.match(run.stderr, /^6 error\(s\):$/m);
+  assert.match(run.stderr, /^8 error\(s\):$/m);
 });

@@ -18,6 +18,14 @@ void test('wordCount ignores fenced code', () => {
   assert.equal(wordCount(''), 0);
 });
 
+void test('wordCount keeps inline text together and splits blocks', () => {
+  assert.equal(wordCount('See [docs](/docs).'), 2);
+  assert.equal(wordCount('A **bold**, `code`; *it*.'), 4);
+  assert.equal(wordCount('one\n\ntwo\n\n- three\n- four'), 4);
+  assert.equal(wordCount('| a | b |\n|---|---|\n| c | d |'), 4);
+  assert.equal(wordCount('<Callout>\none\n\ntwo\n</Callout>'), 2);
+});
+
 void test('readTime rounds to a minimum of one minute', () => {
   assert.equal(readTime('a few words'), '1 min read');
   assert.equal(readTime(''), '1 min read');
@@ -119,6 +127,8 @@ async function renderedIds(source: string): Promise<Array<string | undefined>> {
     source,
     components: {
       Callout: ({ children }: { children?: ReactNode }) => children,
+      BarChart: () => null,
+      Bar: () => null,
     },
     options: { mdxOptions: mdxPlugins(false) },
   });
@@ -146,6 +156,7 @@ void test('every contents link has its anchor on the page', async () => {
     '{/*\n## Gone\n*/}\n\n## Real',
     '<form>\n## Dropped\n</form>\n\n## Kept',
     '## Same\n\n> ## Same\n\n## Same',
+    '<BarChart>\n<Bar label="a" value="1" />\n\n## Same\n\n</BarChart>\n\n## Same',
   ]) {
     const ids = headings(source).map((h) => h.id);
     assert.notEqual(ids.length, 0, source);
@@ -161,6 +172,9 @@ void test('text the page hides never reaches the summary or the contents', () =>
     '[note]:\n  /editorial/draft\n',
     '<button>\nEditorial note\n</button>\n',
     '<script>\nnote\n</script>\n',
+    '<Stat label="Views" value="10">note</Stat>\n',
+    '<Figure src="/x.png" alt="">\n\nnote\n\n## Hidden\n\n</Figure>\n',
+    '<BarChart>\n<Bar label="a" value="1" />\n\nnote\n\n## Hidden\n\n</BarChart>\n',
   ]) {
     assert.deepEqual(
       readBody(`${hidden}\nWelcome.\n\n## Real\n`),

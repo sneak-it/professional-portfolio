@@ -6,6 +6,7 @@
  *   <div onclick="alert(1)">       -> onclick stripped
  *   <a href rel="opener">          -> <MdxRawLink href> (rel stripped)
  *   <div style="color:red">        -> style stripped
+ *   <Stat>text</Stat>              -> text dropped, as Stat never shows it
  *   <Callot>, <br>x</br>           -> throw, as rendering them would
  */
 
@@ -55,6 +56,25 @@ const COMPONENT_NAMES = [
 ] as const;
 
 export type ComponentName = (typeof COMPONENT_NAMES)[number];
+
+// Components that ignore their children. Dropped here, so the text reaches no
+// summary or contents list, and no <img> that would throw on it.
+const CHILDLESS: ReadonlySet<string> = new Set<ComponentName>([
+  'Figure',
+  'CoverCard',
+  'CoverImage',
+  'PostMeta',
+  'Stat',
+  'Bar',
+  'Marker',
+  'Mermaid',
+]);
+
+// All that BarChart reads of its children.
+const CHART_DATA: ReadonlySet<string> = new Set<ComponentName>([
+  'Bar',
+  'Marker',
+]);
 
 // Capitalised aliases for raw-HTML <a>/<img>, so `components` resolves them.
 const RAW_HTML_ALIASES: Record<string, string> = {
@@ -133,6 +153,12 @@ export function hardenRawHtml() {
               // Every tag, as defence in depth behind the CSP.
               return !lower.startsWith('on') && !owned?.has(lower);
             });
+          }
+          if (CHILDLESS.has(name)) child.children = [];
+          if (name === 'BarChart') {
+            child.children = child.children?.filter((c) =>
+              CHART_DATA.has(c.name ?? ''),
+            );
           }
           const alias = RAW_HTML_ALIASES[name];
           if (alias) child.name = alias;

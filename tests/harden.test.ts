@@ -102,6 +102,27 @@ void test('refuses an unknown component, unless a blocked tag drops it', () => {
   assert.deepEqual(names(harden([el('form', [], [el('Callot')])])), []);
 });
 
+void test('drops the children of a component that ignores them', () => {
+  const [figure, stats, callout] =
+    harden([
+      el('Figure', [attr('src')], [text('caption')]),
+      el('Stats', [], [el('Stat', [attr('value')], [text('note')])]),
+      el('Callout', [], [text('shown')]),
+    ]).children ?? [];
+  assert.deepEqual(names(figure), []);
+  assert.deepEqual(names(stats), ['Stat']);
+  assert.deepEqual(names(stats?.children?.[0]), []);
+  assert.deepEqual(names(callout), ['text']);
+});
+
+void test('keeps only the data elements of a chart', () => {
+  const [chart] =
+    harden([
+      el('BarChart', [], [el('Bar'), text('note'), el('Marker'), el('h2')]),
+    ]).children ?? [];
+  assert.deepEqual(names(chart), ['Bar', 'Marker']);
+});
+
 void test('refuses content in a void tag, but not an empty one', () => {
   assert.throws(() => harden([el('br', [], [text('x')])]), /<br>/);
   assert.doesNotThrow(() => harden([el('br'), el('img')]));

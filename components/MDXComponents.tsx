@@ -348,8 +348,8 @@ const mdxRenderProps = (cards: boolean) => ({
   options: { mdxOptions: mdxPlugins(cards) },
 });
 
-// Keyed by body text, so an edit lands on a new key. Capped, since a
-// superseded entry is never read again.
+// Keyed by origin and text: an edit lands on a new key, and each broken file is
+// logged. Capped, since a superseded entry is never read again.
 const compileCache = new Map<string, ReactElement>();
 const COMPILE_CACHE_MAX = 64;
 
@@ -361,15 +361,17 @@ const COMPILE_CACHE_MAX = 64;
 export async function CachedMDX({
   source,
   file,
+  field = '',
   cards = false,
 }: {
   source: string;
   /** Where `source` comes from, under content/. Names it in the log. */
   file: string;
+  /** The frontmatter key (`a.b.c`) holding `source`, if not the body. */
+  field?: string;
   cards?: boolean;
 }) {
-  // Prefixed so a project body never reuses a plain compile of the same text.
-  const key = `${cards ? 1 : 0}${source}`;
+  const key = `${file}\n${field}\n${source}`;
   const cached = compileCache.get(key);
   if (cached) return cached;
 
@@ -379,7 +381,7 @@ export async function CachedMDX({
   } catch (error) {
     const from = contentDir(file);
     console.error(
-      `Cannot render MDX from "${from}": ${mdxProblem(error, source, from)}`,
+      `Cannot render ${field || 'body'} of "${from}": ${mdxProblem(error, source, from, field)}`,
     );
     content = <p>This text could not be displayed.</p>;
   }

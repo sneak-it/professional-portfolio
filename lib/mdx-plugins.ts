@@ -1,6 +1,7 @@
 import fs from 'fs';
 import remarkGfm from 'remark-gfm';
 import { remarkCardWrap } from './cards.ts';
+import { frontmatterLine } from './frontmatter.ts';
 import { hardenRawHtml } from './harden.ts';
 import { rehypeHighlight } from './highlight.ts';
 import { bodyProblem, rehypeHeadingIds } from './markdown.ts';
@@ -17,34 +18,43 @@ export const mdxPlugins = (cards: boolean) => ({
   rehypePlugins: [rehypeHeadingIds, rehypeHighlight],
 });
 
-/** Lines of `file` above `source`, or null if it is not there as written. */
-function linesAbove(file: string, source: string): number | null {
+/** Where the text is in `file`: `line` of the body, or the start of `field`. */
+function place(
+  file: string,
+  source: string,
+  line: number | undefined,
+  field: string,
+): string {
+  let raw: string;
   try {
-    const raw = fs.readFileSync(file, 'utf8');
-    const at = raw.lastIndexOf(source);
-    return at < 0 ? null : raw.slice(0, at).split('\n').length - 1;
+    raw = fs.readFileSync(file, 'utf8');
   } catch {
-    return null;
+    return '';
   }
+  if (field) {
+    // YAML can reflow a value, so only its first line is certain.
+    const start = frontmatterLine(raw, field.split('.'));
+    return start === null ? '' : ` (starts on line ${start})`;
+  }
+  if (line === undefined || !raw.endsWith(source)) return '';
+  const above = raw.slice(0, raw.length - source.length).split('\n').length - 1;
+  return ` (line ${above + line})`;
 }
 
 /**
- * Why `source`, from `file`, does not compile, and its line there. Never quotes
- * the text, as `error` does: it may hold comments the page hides.
+ * Why `source` does not compile, and where it is: the body of `file`, or its
+ * frontmatter `field` (`a.b.c`) if given. Never quotes the text, as `error` does: it may
+ * hold comments the page hides.
  */
 export function mdxProblem(
   error: unknown,
   source: string,
   file: string,
+  field = '',
 ): string {
   const problem = bodyProblem(source);
-  if (!problem) {
-    // It parses, so a later step failed. The first line only introduces it.
-    const { message } = error as Error;
-    return message.split('\n')[1] ?? message;
-  }
-  const above = linesAbove(file, source);
-  return problem.line === undefined || above === null
-    ? problem.reason
-    : `${problem.reason} (line ${above + problem.line})`;
+  // If it parses, a later step failed; its first line only introduces it.
+  const { message } = error as Error;
+  const reason = problem?.reason ?? message.split('\n')[1] ?? message;
+  return reason + place(file, source, problem?.line, field);
 }

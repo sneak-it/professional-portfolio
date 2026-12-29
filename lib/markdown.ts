@@ -67,13 +67,25 @@ const STRUCTURE: ReadonlySet<string> = new Set([
   'heading',
 ]);
 
-/** Visible text of a node, with `gap` between its children. */
-function textOf(node: MdNode, gap = ''): string {
+// Their children are pieces of one line; anywhere else they are separate blocks.
+const INLINE_PARENTS: ReadonlySet<string> = new Set([
+  'paragraph',
+  'heading',
+  'tableCell',
+  'emphasis',
+  'strong',
+  'delete',
+  'link',
+  'linkReference',
+  'mdxJsxTextElement',
+]);
+
+/** Visible text of a node, with a space between blocks. */
+function textOf(node: MdNode): string {
   if (SILENT.has(node.type)) return '';
   if (node.type === 'break') return ' ';
-  return (
-    node.value ?? (node.children ?? []).map((c) => textOf(c, gap)).join(gap)
-  );
+  const gap = INLINE_PARENTS.has(node.type) ? '' : ' ';
+  return node.value ?? (node.children ?? []).map(textOf).join(gap);
 }
 
 const flatten = (text: string) => text.replace(/\s+/g, ' ').trim();
@@ -146,7 +158,7 @@ export function readBody(source: string): BodyText {
     return { words: 0, excerpt: '', headings: [] };
   }
   return {
-    words: textOf(tree, ' ').match(/\S+/g)?.length ?? 0,
+    words: textOf(tree).match(/\S+/g)?.length ?? 0,
     excerpt: truncate(firstParagraph(tree)),
     headings: headings(tree),
   };
