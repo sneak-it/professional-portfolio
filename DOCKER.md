@@ -39,10 +39,10 @@ For a quick local look without a proxy, use the `docker run -p 3000:3000` comman
 ## Image
 
 `:latest` and `:<version>` are releases; `:dev` follows `main`. All are published only
-after the tests and the image scan pass. The latest release is rebuilt weekly to pick up
-base image fixes; older versions are not. The image runs as
-`nonroot` (uid 65532) and reads the mounts through their world-read bits, which a
-default umask sets. If a tree genuinely is unreadable, the site renders empty and logs
+after the tests, the image scan, and a test start on x64 and ARM pass. The latest
+release is rebuilt weekly to pick up base image fixes; older versions are not. The image
+runs as `nonroot` (uid 65532) and reads the mounts through their world-read bits, which
+a default umask sets. If a tree genuinely is unreadable, the site renders empty and logs
 `Cannot read content dir "<path>"`. Fix with `chmod -R a+rX content media`.
 
 ## Content files

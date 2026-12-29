@@ -1,0 +1,28 @@
+name: 'Start image'
+description: 'Start an image with docker-compose.yml, wait until it is healthy, and request one optimized image and one brand image.'
+
+inputs:
+  image-ref:
+    description: 'Image to start. A locally loaded tag on PRs, a registry digest on main.'
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Start image and request pictures
+      shell: bash
+      env:
+        IMAGE_REF: ${{ inputs.image-ref }}
+      run: |
+        trap 'docker logs professional-portfolio' ERR
+        docker compose -f docker-compose.yml -f - up --detach --wait --wait-timeout 60 <<< \
+          "services: {portfolio: {image: '$IMAGE_REF', ports: ['127.0.0.1:3000:3000']}}"
+
+        # Next.js sends the original PNG with a 200 when it cannot optimize, so check the type.
+        type=$(curl -fsS -m 30 -o /dev/null -w '%{content_type}' -H 'Accept: image/webp' \
+          'http://127.0.0.1:3000/_next/image?url=/media/images/blog/cover-demo.png&w=640&q=75')
+        echo "Optimized image: $type"
+        [ "$type" = image/webp ]
+
+        curl -fsS -m 30 -o /dev/null -w 'Brand image: %{content_type}\n' \
+          http://127.0.0.1:3000/brand/opengraph-image

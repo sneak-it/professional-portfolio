@@ -50,3 +50,8 @@ jobs:
           registry-username: ${{ github.actor }}
           registry-password: ${{ secrets.GITHUB_TOKEN }}
           upload-artifact: 'true'
+
+      - name: Start image
+        uses: ./.github/actions/start-image
+        with:
+          image-ref: professional-portfolio:test

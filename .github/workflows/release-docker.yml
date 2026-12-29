@@ -53,10 +53,13 @@ jobs:
     needs: quality
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # Here only, so nothing `quality` installs can publish an image.
+    # Not workflow-wide, so nothing `quality` installs can publish an image.
     permissions:
       contents: read
       packages: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+      metadata: ${{ steps.meta.outputs.json }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -99,8 +102,7 @@ jobs:
           provenance: true
           sbom: true
 
-      # Gates tagging: the scan exits 1 on HIGH/CRITICAL findings, and the step below
-      # has no `if:`, so the digest stays pushed-but-untagged when it fails.
+      # Exits 1 on HIGH/CRITICAL findings, which leaves the digest pushed but untagged.
       - name: Scan image
         uses: ./.github/actions/trivy-scan
         with:
@@ -108,10 +110,54 @@ jobs:
           registry-username: ${{ github.actor }}
           registry-password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Apply tags to the scanned image
+  # On both platforms the image is published for.
+  start:
+    name: Start Image (${{ matrix.runner }})
+    needs: build
+    strategy:
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Start image
+        uses: ./.github/actions/start-image
+        with:
+          image-ref: ${{ env.IMAGE }}@${{ needs.build.outputs.digest }}
+
+  # Skipped unless the scan and both starts passed.
+  tag:
+    name: Tag Image
+    needs: [build, start]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      packages: write
+    steps:
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Apply tags to the checked image
         env:
-          META_JSON: ${{ steps.meta.outputs.json }}
-          DIGEST: ${{ steps.build.outputs.digest }}
+          META_JSON: ${{ needs.build.outputs.metadata }}
+          DIGEST: ${{ needs.build.outputs.digest }}
         run: |
           docker buildx imagetools create \
             $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$META_JSON") \
