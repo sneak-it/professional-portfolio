@@ -181,6 +181,27 @@ for (const name of ['good', ...Object.keys(BROKEN)]) {
   });
 }
 
+// `next/image` refuses a resized `fill` image, but only outside production.
+void test('a cover drawn whole does not break the page in development', async () => {
+  assert.notEqual(process.env.NODE_ENV, 'production');
+  fs.rmSync(path.join(root, 'content'), { recursive: true, force: true });
+  const src = '/media/images/logo.svg';
+  write(
+    'content/portfolio/open-source/p.mdx',
+    `---\n${META}coverImage: '${src}'\n---\n`,
+  );
+  const item = { section: 'open-source', slug: 'p' };
+  for (const page of [
+    'portfolio/page',
+    'portfolio/[section]/page',
+    'portfolio/[section]/[slug]/page',
+  ]) {
+    const out = await html(page, item);
+    assert.match(out, /width:84%/, page);
+    assert.ok(out.includes(src), page);
+  }
+});
+
 void test('check:content reports a cover that cannot be drawn', () => {
   fs.rmSync(path.join(root, 'content'), { recursive: true, force: true });
   for (const name of ['good', ...Object.keys(BROKEN)]) {

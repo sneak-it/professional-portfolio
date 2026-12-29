@@ -34,17 +34,7 @@ export default function CoverImage({
       loading={loading}
       fetchPriority={priority ? 'high' : 'auto'}
       sizes={sizes}
-      className={`${fit ? 'object-contain m-auto' : 'object-cover'} ${className}`.trim()}
-      style={
-        fit
-          ? {
-              width: '84%',
-              height: '84%',
-              maxWidth: fit.maxWidth,
-              maxHeight: fit.maxHeight,
-            }
-          : undefined
-      }
+      className={`${fit ? 'object-contain' : 'object-cover'} ${className}`.trim()}
       referrerPolicy="no-referrer"
     />
   );
@@ -65,7 +55,17 @@ export default function CoverImage({
           referrerPolicy="no-referrer"
         />
       )}
-      {image}
+      <div
+        className="absolute inset-0 m-auto"
+        style={{
+          width: '84%',
+          height: '84%',
+          maxWidth: fit.maxWidth,
+          maxHeight: fit.maxHeight,
+        }}
+      >
+        {image}
+      </div>
     </>
   );
 }
