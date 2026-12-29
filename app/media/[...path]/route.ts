@@ -41,7 +41,7 @@ export async function GET(
 
   // From the file, not the body: a 304 costs a stat, not a re-encode.
   const etag = `"${fileVersion(stat)}"`;
-  if (request.headers.get('if-none-match') === etag) {
+  if (request.headers.get('if-none-match')?.includes(etag)) {
     return new Response(null, {
       status: 304,
       // A 304 updates the headers a cache stored, so it carries the policy too.

@@ -73,6 +73,12 @@ void test('a photo is sent again only after it changes', async () => {
     assert.ok(same.headers.get(name), name);
     assert.equal(same.headers.get(name), first.headers.get(name), name);
   }
+  // Caches may mark a label as weak, or send several.
+  for (const labels of [`W/${etag}`, `"old", W/${etag}`]) {
+    assert.equal((await get('photo.jpg', labels)).status, 304, labels);
+  }
+  const longer = `"1${etag.slice(1)}`;
+  assert.equal((await get('photo.jpg', longer)).status, 200, longer);
 
   fs.utimesSync(at('photo.jpg'), 1, 1);
   const changed = await get('photo.jpg', etag);
