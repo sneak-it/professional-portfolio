@@ -1,7 +1,10 @@
 import './load-tsx.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server.js';
+import {
+  unstable_doesMiddlewareMatch,
+  unstable_getResponseFromNextConfig,
+} from 'next/experimental/testing/server.js';
 import { NextRequest } from 'next/server.js';
 import nextConfig from '../next.config.ts';
 
@@ -17,11 +20,16 @@ void test('a page gets a policy whose nonce is new on every response', () => {
     const policy = headers.get('content-security-policy') ?? '';
     const nonce = /script-src 'self' 'nonce-([^']+)'/.exec(policy)?.[1];
     assert.ok(nonce, policy);
-    // Next nonces its own scripts from the request's copy.
+    // Next nonces its own scripts from the request's copies.
     assert.equal(headers.get('x-middleware-request-x-nonce'), nonce);
+    assert.equal(
+      headers.get('x-middleware-request-content-security-policy'),
+      policy,
+    );
     for (const rule of ["default-src 'self'", "frame-ancestors 'none'"]) {
       assert.ok(policy.includes(rule), rule);
     }
+    assert.doesNotMatch(policy, /script-src[^;]*'unsafe-/);
     return nonce;
   });
   assert.equal(new Set(nonces).size, nonces.length);
@@ -44,6 +52,26 @@ void test('the proxy runs on pages and optimized images, not on other files', ()
   }
   for (const url of ['/_next/static/a.js', '/media/a.jpg', '/api/health']) {
     assert.equal(runs(url), false, url);
+  }
+});
+
+void test('every address carries the fixed security headers', async () => {
+  const expected = {
+    'x-content-type-options': 'nosniff',
+    'x-frame-options': 'DENY',
+    'strict-transport-security': 'max-age=63072000',
+    'referrer-policy': 'strict-origin-when-cross-origin',
+    'permissions-policy': 'camera=(), microphone=(), geolocation=()',
+    'cross-origin-opener-policy': 'same-origin',
+  };
+  for (const url of ['/', '/no-such-page', '/media/a.jpg', '/api/health']) {
+    const { headers } = await unstable_getResponseFromNextConfig({
+      url,
+      nextConfig,
+    });
+    for (const [name, value] of Object.entries(expected)) {
+      assert.equal(headers.get(name), value, `${name} on ${url}`);
+    }
   }
 });
 

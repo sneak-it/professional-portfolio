@@ -113,7 +113,12 @@ void test('an address written by hand is measured in either spelling', async () 
 });
 
 void test('an encoded address cannot leave media/', async () => {
-  fs.writeFileSync(path.join(root, 'secret.jpg'), 'x');
+  // A real photo, since the route refuses anything else wherever it is.
+  await gallery('one', ['a.jpg']);
+  fs.copyFileSync(
+    path.join(root, 'media', SECTION, 'one/a.jpg'),
+    path.join(root, 'secret.jpg'),
+  );
   for (const src of [
     '/media/%2e%2e/secret.jpg',
     '/media/..%2Fsecret.jpg',

@@ -1,5 +1,5 @@
 name: 'Start image'
-description: 'Start an image with docker-compose.yml, wait until it is healthy, and request one optimized image and one brand image.'
+description: 'Start an image with docker-compose.yml, wait until it is healthy, and request a page, an optimized image and a brand image.'
 
 inputs:
   image-ref:
@@ -9,14 +9,21 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Start image and request pictures
+    - name: Start image and send requests
       shell: bash
       env:
         IMAGE_REF: ${{ inputs.image-ref }}
       run: |
-        trap 'docker logs professional-portfolio' ERR
+        trap 'echo "Failed: $BASH_COMMAND"; docker logs professional-portfolio' ERR
         docker compose -f docker-compose.yml -f - up --detach --wait --wait-timeout 60 <<< \
           "services: {portfolio: {image: '$IMAGE_REF', ports: ['127.0.0.1:3000:3000']}}"
+
+        # The policy blocks every script that lacks the nonce it names.
+        page=$(curl -fsS -m 30 -i http://127.0.0.1:3000/)
+        nonce=$(grep -ioP "^content-security-policy:.*'nonce-\K[^']+" <<< "$page")
+        blocked=$(grep -o '<script[^>]*>' <<< "$page" | grep -vF "nonce=\"$nonce\"" || true)
+        echo "Blocked scripts: ${blocked:-none}"
+        [ -z "$blocked" ]
 
         # Next.js sends the original PNG with a 200 when it cannot optimize, so check the type.
         type=$(curl -fsS -m 30 -o /dev/null -w '%{content_type}' -H 'Accept: image/webp' \
