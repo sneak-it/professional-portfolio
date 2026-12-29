@@ -8,6 +8,10 @@ export function safeSlug(slug: string): string | null {
   return /^[a-zA-Z0-9_-]+$/.test(realSlug) ? realSlug : null;
 }
 
+/** What `safeSlug` asks of a content file's name, for the log and the checker. */
+export const NAME_RULE =
+  'the name before .mdx may only use the letters A to Z, digits, hyphens, and underscores';
+
 /**
  * A display string as a URL slug: lowercase, non-alphanumerics collapsed to a
  * single hyphen, ends trimmed. Shared by tag URLs and heading anchors. May

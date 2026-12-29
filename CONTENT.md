@@ -100,8 +100,8 @@ Compiles every body and section note a page shows: one that does not compile, su
 unescaped `<3` or a mistyped component, leaves "This text could not be displayed." in its
 place. Then lints every blog post, every portfolio entry, `about.mdx`, `blog.mdx`, and
 `portfolio.mdx` (the other special pages above get the body check only, and `not-found.mdx`
-none): missing required fields, unknown keys (a typo'd `catgeory:`
-otherwise does nothing), unparseable dates, a `draft` that is the string `'true'` rather
+none): a filename that cannot be a URL, missing required fields, unknown keys (a typo'd
+`catgeory:` otherwise does nothing), unparseable dates, a `draft` that is the string `'true'` rather
 than a boolean, a list where text belongs or text where a list belongs (the page would
 drop the value), About skills and interests with no `name`, a cover image with no file
 under `media/` or a damaged one, and colliding tag spellings. Also prints the full tag
@@ -123,7 +123,10 @@ the server log. That includes a file whose `---` lines are missing or mistyped, 
 
 ## Blog posts
 
-1. Create a `.mdx` file in `content/blog/`. The filename becomes the URL slug.
+1. Create a `.mdx` file in `content/blog/`. The filename becomes the URL slug, so it may
+   only use the letters A to Z, digits, hyphens, and underscores. A file with any other
+   name, such as `my post.mdx` or `café.mdx`, is left off the site and named in the server
+   log.
 2. Add frontmatter. Only `title` and `date` are required:
 
    ```mdx
@@ -203,7 +206,8 @@ copy one, rename it, edit.
 
 ### Adding a project
 
-1. Create a `.mdx` file in the matching section folder. The filename becomes the slug.
+1. Create a `.mdx` file in the matching section folder. The filename becomes the slug, with
+   the same rule as for a blog post.
 2. Add frontmatter. `title` and `description` are required, and the detail page only
    renders buttons/lists for fields you fill in:
 

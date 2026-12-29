@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -13,6 +14,7 @@ import {
   strings,
   text,
 } from '../lib/content.ts';
+import { NAME_RULE } from '../lib/slug.ts';
 
 void test('list passes arrays through and rejects everything else', () => {
   assert.deepEqual(list([1, 2]), [1, 2]);
@@ -71,6 +73,49 @@ void test('listMdxFiles drops drafts while readMdxFile still returns them', () =
     assert.equal(readMdxFile(dir, 'wip')?.data.draft, true);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+void test('a file whose name cannot be an address is left out and named', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mdx-'));
+  const dir = path.join(root, 'blog');
+  const bad = ['two words', 'café', 'v1.2', 'good.mdx'];
+  const logged = t.mock.method(console, 'error', () => undefined);
+  try {
+    fs.mkdirSync(dir);
+    // macOS leaves `._` files on network shares.
+    for (const slug of ['good', '._good', ...bad]) {
+      fs.writeFileSync(
+        path.join(dir, `${slug}.mdx`),
+        "---\ntitle: T\ndate: '2026-01-01'\n---\nbody",
+      );
+    }
+    const expected = bad.map((slug) => path.join(dir, `${slug}.mdx`)).sort();
+
+    // Listed on every view, but logged once.
+    for (let view = 0; view < 2; view++) {
+      assert.deepEqual(
+        listMdxFiles(dir).map((f) => f.slug),
+        ['good'],
+      );
+    }
+    assert.deepEqual(
+      logged.mock.calls.map((call) => String(call.arguments[0])).sort(),
+      expected.map((file) => `Skipping MDX file "${file}": ${NAME_RULE}`),
+    );
+
+    const { status, stderr } = spawnSync(
+      process.execPath,
+      ['scripts/check-content.ts'],
+      { encoding: 'utf8', env: { ...process.env, CONTENT_DIR: root } },
+    );
+    assert.equal(status, 1);
+    assert.deepEqual(
+      stderr.trim().split('\n').slice(1).sort(),
+      expected.map((file) => `  ${file}: ${NAME_RULE}`),
+    );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });
 

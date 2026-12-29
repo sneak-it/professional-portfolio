@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { parseFrontmatter } from './frontmatter.ts';
-import { safeSlug } from './slug.ts';
+import { NAME_RULE, safeSlug } from './slug.ts';
 
 /**
  * Shared MDX plumbing for lib/mdx.ts and lib/portfolio.ts: one dir listing and
@@ -58,12 +58,12 @@ export function listDir(dir: string): string[] {
 }
 
 /**
- * Slugs (filenames minus `.mdx`) in a content dir, or `[]`. The `.mdx` filter
- * keeps editor backups and `drafts/` out; slugs feed `readMdxFile`.
+ * Slugs (filenames minus `.mdx`) in a content dir, or `[]`. The filter keeps
+ * hidden files, editor backups and `drafts/` out; slugs feed `readMdxFile`.
  */
 export function listMdxSlugs(dir: string): string[] {
   return listDir(dir)
-    .filter((file) => file.endsWith('.mdx'))
+    .filter((file) => file.endsWith('.mdx') && !file.startsWith('.'))
     .map((file) => path.basename(file, '.mdx'));
 }
 
@@ -123,6 +123,19 @@ export function isDraft(data: Record<string, unknown>): boolean {
   return Number.isFinite(at) && at > Date.now();
 }
 
+const misnamed = new Set<string>();
+
+/** Whether a listed file has an address. Logged once: listings run on every view. */
+function isWellNamed(dir: string, slug: string): boolean {
+  if (safeSlug(slug) === slug) return true;
+  const file = path.join(dir, `${slug}.mdx`);
+  if (!misnamed.has(file)) {
+    misnamed.add(file);
+    console.error(`Skipping MDX file "${file}": ${NAME_RULE}`);
+  }
+  return false;
+}
+
 /**
  * Every readable, non-draft `.mdx` file in a dir. Single-item lookups call
  * `readMdxFile` directly, which leaves drafts reachable for preview.
@@ -132,6 +145,7 @@ export function listMdxFiles(
   options: ReadMdxOptions = {},
 ): MdxFile[] {
   return listMdxSlugs(dir)
+    .filter((slug) => isWellNamed(dir, slug))
     .map((slug) => readMdxFile(dir, slug, options))
     .filter((file): file is MdxFile => file !== null)
     .filter((file) => !isDraft(file.data));

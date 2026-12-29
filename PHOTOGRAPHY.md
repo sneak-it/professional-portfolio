@@ -16,7 +16,8 @@ Each gallery is two things in two places:
 
 The folder names must match. The MDX filename becomes both the slug and the URL, so
 `content/portfolio/photography/iceland.mdx` plus `media/portfolio/photography/iceland/`
-serves at `/portfolio/photography/iceland`.
+serves at `/portfolio/photography/iceland`. Use only the letters A to Z, digits, hyphens, and
+underscores in that name.
 
 There is no list of images to maintain. The folder is scanned per request, so adding or
 removing a file changes the gallery immediately, with no rebuild and no edit to the MDX.
@@ -218,7 +219,7 @@ immediately, give the file a new name, and update `coverImage` if it named the o
 
 | Symptom | Cause |
 | --- | --- |
-| Gallery 404s | No MDX file at `content/portfolio/photography/<slug>.mdx`, or one with no readable `title`, often because a `---` line is missing or mistyped. The server log names the file |
+| Gallery 404s | No MDX file at `content/portfolio/photography/<slug>.mdx`, one with a space, an accent or a dot in its name, or one with no readable `title`, often because a `---` line is missing or mistyped. The server log names the file |
 | "No images in this gallery yet" | Folder missing, empty, or named differently from the MDX file |
 | One photo missing from an otherwise fine gallery | Unsupported extension (`.heic`, `.tif`, `.raw`, `.dng`), or an unreadable file. The server logs `Error reading image dimensions for …` |
 | Listing card shows a gradient instead of a photo | The folder is empty, or the cover photo is damaged. `npm run check:content` reports a damaged `coverImage`, but not a damaged first photo |

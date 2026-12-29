@@ -15,7 +15,7 @@ import {
 import { loadableCover, mediaFilePath } from '../lib/image.ts';
 import { mdxPlugins, mdxProblem } from '../lib/mdx-plugins.ts';
 import { PORTFOLIO_SECTIONS } from '../lib/portfolio.ts';
-import { slugify } from '../lib/slug.ts';
+import { NAME_RULE, safeSlug, slugify } from '../lib/slug.ts';
 
 interface Schema {
   /** Keys whose absence leaves something visibly blank or unsorted. */
@@ -174,6 +174,10 @@ function checkTags(file: string, value: unknown) {
 
 async function checkFile(dir: string, slug: string, schema: Schema) {
   const file = path.join(dir, `${slug}.mdx`);
+  if (safeSlug(slug) !== slug) {
+    error(file, NAME_RULE);
+    return;
+  }
   // No `required` here, so a bad field is reported and the file still reads.
   const parsed = readMdxFile(dir, slug);
   if (parsed === null) {
