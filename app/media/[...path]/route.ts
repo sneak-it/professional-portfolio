@@ -1,5 +1,5 @@
 import fs from 'fs';
-import { mediaFilePath } from '@/lib/image-src';
+import { isNoFile, mediaFilePath } from '@/lib/image-src';
 import { fileVersion, sanitizeCached } from '@/lib/media';
 
 /**
@@ -18,6 +18,18 @@ const CACHE_CONTROL =
 const SANDBOX =
   "default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; sandbox";
 
+/** Never the original bytes: 503 when the disk failed, else 404. */
+function refuse(file: string, error: unknown): Response {
+  // Quiet, or visitors could fill the log with made-up addresses.
+  if (isNoFile(error)) return new Response(null, { status: 404 });
+  const { code, message, syscall } = error as NodeJS.ErrnoException;
+  // Quoted, so a line break in the address stays on this line.
+  console.error(
+    `[media] cannot send ${JSON.stringify(file)}: ${code ?? message}`,
+  );
+  return new Response(null, { status: syscall ? 503 : 404 });
+}
+
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ path: string[] }> },
@@ -34,8 +46,8 @@ export async function GET(
   let stat: fs.Stats;
   try {
     stat = await fs.promises.stat(file);
-  } catch {
-    return new Response(null, { status: 404 });
+  } catch (error) {
+    return refuse(file, error);
   }
   if (!stat.isFile()) return new Response(null, { status: 404 });
 
@@ -56,10 +68,8 @@ export async function GET(
   let sanitized;
   try {
     sanitized = await sanitizeCached(file, stat);
-  } catch {
-    // Fails closed: never fall back to the original bytes.
-    console.error(`[media] cannot sanitize ${file}`);
-    return new Response(null, { status: 404 });
+  } catch (error) {
+    return refuse(file, error);
   }
 
   return new Response(new Uint8Array(sanitized.body), {

@@ -61,7 +61,20 @@ export function mediaFilePath(
   return full === dir || full.startsWith(dir + path.sep) ? full : null;
 }
 
-/** True when a `/media` address has no file. A read error does not count. */
+// What opening an address with no file behind it gives.
+const NO_FILE = new Set([
+  'ENOENT',
+  'ENOTDIR',
+  'ENAMETOOLONG',
+  'ERR_INVALID_ARG_VALUE',
+]);
+
+/** False for a disk or permission failure, which says nothing about the file. */
+export function isNoFile(error: unknown): boolean {
+  return NO_FILE.has((error as NodeJS.ErrnoException).code ?? '');
+}
+
+/** True when a `/media` address has no file. */
 export async function isMissing(src: string): Promise<boolean> {
   const file = mediaFilePath(src);
   if (file === null) return false;
@@ -69,7 +82,6 @@ export async function isMissing(src: string): Promise<boolean> {
     await fs.promises.access(file);
     return false;
   } catch (error) {
-    const { code } = error as NodeJS.ErrnoException;
-    return code === 'ENOENT' || code === 'ENOTDIR';
+    return isNoFile(error);
   }
 }

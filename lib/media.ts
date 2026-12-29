@@ -135,9 +135,11 @@ export async function sanitizeCached(
         .filter((name) => name !== stored)
         .map((old) => fs.promises.rm(at(old), { force: true })),
     );
-  } catch {
+  } catch (error) {
     // Still served; only the next request rebuilds it again.
-    console.error(`[media] cannot cache ${file}`);
+    console.error(
+      `[media] cannot cache ${JSON.stringify(file)}: ${(error as Error).message}`,
+    );
   }
   return sanitized;
 }

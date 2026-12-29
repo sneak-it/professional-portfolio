@@ -280,6 +280,10 @@ void test('sanitizeCached still serves stripped bytes when the cache is unwritab
   const { body } = await sanitizeCached(file, fs.statSync(file), cacheDir);
   assert.equal((await metadata(body)).hasMetadata, false);
   assert.equal(logged.mock.callCount(), 1);
+  assert.match(
+    logged.mock.calls[0]?.arguments.join(' ') ?? '',
+    /unwritable\.jpg": ENOTDIR/,
+  );
 });
 
 test.after(() => {

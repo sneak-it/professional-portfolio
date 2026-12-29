@@ -226,6 +226,7 @@ immediately, give the file a new name, and update `coverImage` if it named the o
 | Gallery 404s | No MDX file at `content/portfolio/photography/<slug>.mdx`, one with a space, an accent or a dot in its name, or one with no readable `title`, often because a `---` line is missing or mistyped. The server log names the file |
 | "No images in this gallery yet" | Folder missing, empty, or named differently from the MDX file |
 | One photo missing from an otherwise fine gallery | Unsupported extension (`.heic`, `.tif`, `.raw`, `.dng`), or an unreadable file. The server logs `Error reading image dimensions for …` |
+| A photo answers 503 | The server could not read the file, for example because of its permissions or a disk problem. The log names the file and the error: `[media] cannot send …: EACCES` |
 | Listing card shows a gradient instead of a photo | The folder is empty, or the cover photo is damaged. `npm run check:content` reports a damaged `coverImage`, but not a damaged first photo |
 | Photo appears sideways | Report it. Orientation is applied server-side, so this would be a bug rather than a metadata problem |
 | Old version of a replaced photo persists | Optimizer and CDN caches; see [Replacing and removing](#replacing-and-removing) |
