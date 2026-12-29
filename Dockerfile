@@ -54,12 +54,6 @@ COPY --from=builder /app/media ./media
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
 
-# Next's output tracing picks up sharp's .node addon but not the libvips shared
-# library it dlopens, so the image optimizer fails with ERR_DLOPEN_FAILED on a
-# standalone-only copy. Restore the full @img tree (arch-correct, since deps ran
-# npm ci for the target platform).
-COPY --from=deps /app/node_modules/@img ./node_modules/@img
-
 # Next writes its optimized images here, and app/media its
 # stripped photos. Copying the dir in with --chown means named volumes mounted
 # here (see docker-compose.yml) are initialized as nonroot-owned, not root-owned.
