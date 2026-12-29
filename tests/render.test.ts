@@ -180,3 +180,42 @@ for (const [page, params, file, text, field = 'body'] of [
     );
   });
 }
+
+void test('a draft preview asks search engines to skip it', async () => {
+  for (const [page, dir, params] of [
+    ['blog/[slug]/page', 'blog', {}],
+    [
+      'portfolio/[section]/[slug]/page',
+      'portfolio/open-source',
+      { section: 'open-source' },
+    ],
+    [
+      'portfolio/[section]/[slug]/page',
+      'portfolio/photography',
+      { section: 'photography' },
+    ],
+  ] as const) {
+    const { generateMetadata } = (await import(`../app/${page}.tsx`)) as {
+      generateMetadata: (props: object) => Promise<{ robots?: unknown }>;
+    };
+    const robots = async (slug: string, meta: string) => {
+      const file = path.join(root, dir, `${slug}.mdx`);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, meta);
+      const props = { params: Promise.resolve({ ...params, slug }) };
+      return (await generateMetadata(props)).robots;
+    };
+    const skip = { index: false, follow: false };
+    assert.equal(await robots('live', META), undefined, dir);
+    assert.deepEqual(
+      await robots('wip', META.replace(/---\n$/, 'draft: true\n---\n')),
+      skip,
+      dir,
+    );
+    assert.deepEqual(
+      await robots('later', META.replace('2026-01-01', '2999-01-01')),
+      skip,
+      dir,
+    );
+  }
+});

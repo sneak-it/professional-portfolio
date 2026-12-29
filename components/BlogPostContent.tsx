@@ -45,9 +45,7 @@ export default async function BlogPostContent({
   );
   const toc = post.headings;
   // Fewer than four sections is shorter than the list describing them.
-  const showToc =
-    toc.length > 0 &&
-    (typeof post.meta.toc === 'boolean' ? post.meta.toc : toc.length >= 4);
+  const showToc = toc.length > 0 && (post.meta.toc ?? toc.length >= 4);
   // w-full: auto margins would size the grid item to its widest diagram.
   // The back link stays outside <article> so read-aloud features skip it.
   const article = (

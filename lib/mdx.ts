@@ -1,5 +1,6 @@
 import {
   contentDir,
+  isDraft,
   listMdxFiles,
   readMdxFile,
   strings,
@@ -22,7 +23,10 @@ export interface BlogPostMeta {
   excerpt: string;
   updated?: string;
   image?: string;
-  [key: string]: unknown;
+  /** Only ever set on a direct lookup; listings filter drafts out. */
+  draft?: true;
+  /** Forces the contents list on or off. */
+  toc?: boolean;
 }
 
 export interface BlogPostSummary {
@@ -46,18 +50,21 @@ function bodyOf(file: MdxFile): BodyText {
 }
 
 /**
- * Frontmatter as `BlogPostMeta`, deriving what the author left out. The single
- * place the cast happens, so a list card and its article can't disagree.
+ * Frontmatter as `BlogPostMeta`, deriving what the author left out. Only named
+ * fields: client components receive all of it.
  */
 function postMeta(file: MdxFile): BlogPostMeta {
-  const data = file.data as BlogPostMeta;
+  const { data } = file;
   return {
-    ...data,
+    title: data.title as string,
+    date: data.date as string,
     tags: strings(data.tags),
     readTime: text(data.readTime, '') || readTime(bodyOf(file).words),
     excerpt: text(data.excerpt, '') || bodyOf(file).excerpt,
     updated: text(data.updated, '') || undefined,
     image: text(data.image, '') || undefined,
+    ...(isDraft(data) && { draft: true as const }),
+    toc: typeof data.toc === 'boolean' ? data.toc : undefined,
   };
 }
 
