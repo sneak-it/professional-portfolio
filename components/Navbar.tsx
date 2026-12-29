@@ -257,7 +257,7 @@ export default function Navbar({ monogram }: { monogram: string }) {
         <div className="min-h-0 overflow-hidden">
           <nav
             aria-label="Main"
-            className="bg-background border-y border-gray-200 dark:border-white/10 px-4 pt-2 pb-6 space-y-1 shadow-lg"
+            className="max-h-[calc(100dvh-5rem)] scroll-py-2 overflow-y-auto contained-scroll bg-background border-y border-gray-200 dark:border-white/10 px-4 pt-2 pb-6 space-y-1 shadow-lg"
           >
             {links.map((link) => (
               <Link
