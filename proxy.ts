@@ -1,7 +1,15 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { isCanonicalSrc } from '@/lib/image-src';
 
 // Built per request, so the nonce is fresh on every response.
 export function proxy(request: NextRequest) {
+  if (request.nextUrl.pathname === '/_next/image') {
+    const src = request.nextUrl.searchParams.get('url') ?? '';
+    return isCanonicalSrc(src)
+      ? NextResponse.next()
+      : new NextResponse(null, { status: 404 });
+  }
+
   const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
   const isDev = process.env.NODE_ENV === 'development';
 
@@ -38,5 +46,5 @@ export function proxy(request: NextRequest) {
 export const config = {
   // `brand` and `media`: image responses, no nonce to inject. Prefetch requests
   // stay matched, so no HTML goes out without the CSP.
-  matcher: ['/((?!api|brand|media|_next/static|_next/image|favicon.ico).*)'],
+  matcher: ['/((?!api|brand|media|_next/static|favicon.ico).*)'],
 };
