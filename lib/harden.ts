@@ -5,6 +5,8 @@
  *   <script>alert(1)</script>      -> dropped with its subtree
  *   <div onclick="alert(1)">       -> onclick stripped
  *   <a href rel="opener">          -> <MdxRawLink href> (rel stripped)
+ *   <div style="color:red">        -> style stripped
+ *   <Callot>, <br>x</br>           -> throw, as rendering them would
  */
 
 /** Tags that should never render from content. */
@@ -28,6 +30,32 @@ export const BLOCKED_TAGS = [
   'applet',
 ] as const;
 
+/** Components an author may use; components/MDXComponents.tsx supplies each one. */
+const COMPONENT_NAMES = [
+  'Figure',
+  'FigureRow',
+  'Callout',
+  'Container',
+  'CoverCard',
+  'CoverImage',
+  'EmptyState',
+  'IconBadge',
+  'PostMeta',
+  'Surface',
+  'Card',
+  'CardRow',
+  'Stats',
+  'Stat',
+  'BarChart',
+  'Bar',
+  'Marker',
+  'Timeline',
+  'Milestone',
+  'Mermaid',
+] as const;
+
+export type ComponentName = (typeof COMPONENT_NAMES)[number];
+
 // Capitalised aliases for raw-HTML <a>/<img>, so `components` resolves them.
 const RAW_HTML_ALIASES: Record<string, string> = {
   a: 'MdxRawLink',
@@ -41,7 +69,29 @@ const OWNED_ATTRS: Record<string, ReadonlySet<string>> = {
   img: new Set(['referrerpolicy', 'loading', 'decoding']),
 };
 
+// React throws on these as text, and content can only supply text.
+const CRASHING_ATTRS: ReadonlySet<string> = new Set([
+  'style',
+  'ref',
+  'dangerouslySetInnerHTML',
+]);
+
+// Tags React throws on when they hold content, less the blocked ones.
+const VOID_TAGS: ReadonlySet<string> = new Set([
+  'area',
+  'br',
+  'col',
+  'hr',
+  'img',
+  'keygen',
+  'param',
+  'source',
+  'track',
+  'wbr',
+]);
+
 const BLOCKED_TAG_SET: ReadonlySet<string> = new Set(BLOCKED_TAGS);
+const COMPONENT_SET: ReadonlySet<string> = new Set(COMPONENT_NAMES);
 
 export interface MdxJsxNode {
   type?: string;
@@ -61,11 +111,19 @@ export function hardenRawHtml() {
         ) {
           const name = typeof child.name === 'string' ? child.name : '';
           if (BLOCKED_TAG_SET.has(name)) return false;
+          // What MDX takes for a component: any name but a lowercase tag.
+          if (/^[^a-z]|\./.test(name) && !COMPONENT_SET.has(name)) {
+            throw new Error(`Unknown component \`<${name}>\``);
+          }
+          if (VOID_TAGS.has(name) && child.children?.length) {
+            throw new Error(`\`<${name}>\` cannot hold content`);
+          }
           if (Array.isArray(child.attributes)) {
             const owned = OWNED_ATTRS[name];
             child.attributes = child.attributes.filter((attr) => {
               if (attr.type !== 'mdxJsxAttribute') return true;
               if (typeof attr.name !== 'string') return true;
+              if (CRASHING_ATTRS.has(attr.name)) return false;
               const lower = attr.name.toLowerCase();
               // Every tag, as defence in depth behind the CSP.
               return !lower.startsWith('on') && !owned?.has(lower);

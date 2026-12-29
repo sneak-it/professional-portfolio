@@ -9,7 +9,6 @@ import {
 import Image from 'next/image';
 import Link from 'next/link';
 import { compileMDX } from 'next-mdx-remote/rsc';
-import remarkGfm from 'remark-gfm';
 import { Info, Lightbulb, TriangleAlert } from 'lucide-react';
 import BarChart, { Bar, Marker } from '@/components/BarChart';
 import Card, { CardRow } from '@/components/Card';
@@ -27,11 +26,8 @@ import Surface from '@/components/Surface';
 import Timeline, { Milestone } from '@/components/Timeline';
 import { isLocalSrc, localImageDimensions } from '@/lib/image';
 import { isExternalHref, isSafeHref } from '@/lib/href';
-import { remarkCardWrap } from '@/lib/cards';
-import { BLOCKED_TAGS, hardenRawHtml } from '@/lib/harden';
-import { rehypeHighlight } from '@/lib/highlight';
-import { rehypeHeadingIds } from '@/lib/markdown';
-import { remarkMermaid } from '@/lib/mermaid';
+import { BLOCKED_TAGS, type ComponentName } from '@/lib/harden';
+import { mdxErrorReason, mdxPlugins } from '@/lib/mdx-plugins';
 
 /**
  * Defense-in-depth allowlist for MDX rendering, over next-mdx-remote's
@@ -301,6 +297,11 @@ function TaskCheckbox({ type, ...rest }: ComponentPropsWithoutRef<'input'>) {
   return <input {...rest} type="checkbox" disabled aria-label="Done" />;
 }
 
+/** next/link throws without an href, so a card missing one renders nothing. */
+function SafeCoverCard(props: ComponentPropsWithoutRef<typeof CoverCard>) {
+  return isSafeHref(props.href) ? <CoverCard {...props} /> : null;
+}
+
 export const mdxComponents = {
   a: SafeLink,
   img: SafeImage,
@@ -316,7 +317,7 @@ export const mdxComponents = {
   table: ScrollTable,
   // Server components only
   Container,
-  CoverCard,
+  CoverCard: SafeCoverCard,
   CoverImage,
   EmptyState,
   IconBadge,
@@ -338,22 +339,12 @@ export const mdxComponents = {
   ...Object.fromEntries(BLOCKED_TAGS.map((tag) => [tag, Blocked])),
   // After the spread: the one blocked tag with a safe narrow case.
   input: TaskCheckbox,
-} as const;
+} as const satisfies Record<ComponentName, unknown> & Record<string, unknown>;
 
 /** Both sanitization halves, kept together. `CachedMDX` is the only consumer. */
 const mdxRenderProps = (cards: boolean) => ({
   components: mdxComponents,
-  options: {
-    mdxOptions: {
-      remarkPlugins: [
-        remarkGfm,
-        remarkMermaid,
-        hardenRawHtml,
-        ...(cards ? [remarkCardWrap] : []),
-      ],
-      rehypePlugins: [rehypeHeadingIds, rehypeHighlight],
-    },
-  },
+  options: { mdxOptions: mdxPlugins(cards) },
 });
 
 // Keyed by body text, so an edit lands on a new key. Capped, since a
@@ -363,7 +354,8 @@ const COMPILE_CACHE_MAX = 64;
 
 /**
  * Renders MDX, compiling each distinct body once per container: the element
- * `compileMDX` returns is an immutable descriptor.
+ * `compileMDX` returns is an immutable descriptor. A body that does not compile
+ * becomes one neutral line, so a typo costs that text and not the page.
  */
 export async function CachedMDX({
   source,
@@ -377,7 +369,15 @@ export async function CachedMDX({
   const cached = compileCache.get(key);
   if (cached) return cached;
 
-  const { content } = await compileMDX({ source, ...mdxRenderProps(cards) });
+  let content: ReactElement;
+  try {
+    ({ content } = await compileMDX({ source, ...mdxRenderProps(cards) }));
+  } catch (error) {
+    console.error(
+      `Cannot render an MDX body: ${mdxErrorReason(error)}. \`npm run check:content\` names the file.`,
+    );
+    content = <p>This text could not be displayed.</p>;
+  }
 
   // Cleared wholesale: refilling this content tree costs a few ms.
   if (compileCache.size >= COMPILE_CACHE_MAX) compileCache.clear();

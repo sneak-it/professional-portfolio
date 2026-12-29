@@ -82,6 +82,31 @@ void test('strips inline event handlers on any tag', () => {
   assert.deepEqual(attrNames(tree.children?.[5]), []);
 });
 
+void test('strips attributes React throws on as text', () => {
+  const tree = harden([
+    el('div', [
+      attr('style'),
+      attr('ref'),
+      attr('dangerouslySetInnerHTML'),
+      attr('id'),
+    ]),
+    el('Callout', [attr('style'), attr('title')]),
+  ]);
+  assert.deepEqual(attrNames(tree.children?.[0]), ['id']);
+  assert.deepEqual(attrNames(tree.children?.[1]), ['title']);
+});
+
+void test('refuses an unknown component, unless a blocked tag drops it', () => {
+  assert.throws(() => harden([el('p', [], [el('Callot')])]), /Callot/);
+  assert.doesNotThrow(() => harden([el('Callout'), el('Mermaid')]));
+  assert.deepEqual(names(harden([el('form', [], [el('Callot')])])), []);
+});
+
+void test('refuses content in a void tag, but not an empty one', () => {
+  assert.throws(() => harden([el('br', [], [text('x')])]), /<br>/);
+  assert.doesNotThrow(() => harden([el('br'), el('img')]));
+});
+
 void test('keeps ordinary attributes and tags untouched', () => {
   const tree = harden([
     el('div', [attr('id'), attr('class'), attr('data-x'), attr('title')]),

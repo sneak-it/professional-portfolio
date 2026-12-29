@@ -96,8 +96,11 @@ The Portfolio page and its three sections. Frontmatter only; the body is ignored
 npm run check:content
 ```
 
-Lints every blog post, every portfolio entry, `about.mdx`, `blog.mdx`, and `portfolio.mdx`
-(the other special pages above are not checked): missing required fields, unknown keys (a typo'd `catgeory:`
+Compiles every body and section note a page shows: one that does not compile, such as an
+unescaped `<3` or a mistyped component, leaves "This text could not be displayed." in its
+place. Then lints every blog post, every portfolio entry, `about.mdx`, `blog.mdx`, and
+`portfolio.mdx` (the other special pages above get the body check only, and `not-found.mdx`
+none): missing required fields, unknown keys (a typo'd `catgeory:`
 otherwise does nothing), unparseable dates, a `draft` that is the string `'true'` rather
 than a boolean, a list where text belongs or text where a list belongs (the page would
 drop the value), About skills and interests with no `name`, a cover image with no file
@@ -142,8 +145,8 @@ do not render.
 Components available in the body: `<Callout type="note|tip|warn" title="…">`,
 `<Figure src alt caption />`, `<FigureRow>`, plus `Container`, `Surface`, `CoverCard`,
 `CoverImage`, `IconBadge`, `EmptyState`, `PostMeta`. Raw HTML is not a feature:
-`<script>`, `<iframe>`, `<input>` and friends are stripped, images must be same-origin,
-links are limited to http/https/mailto.
+`<script>`, `<iframe>`, `<input>` and friends are stripped, as are `style` attributes,
+images must be same-origin, links are limited to http/https/mailto.
 
 Wrap two or more `<Figure>`s in `<FigureRow>` to show them side by side, in one row of
 equal columns. Add `cols="2"`, `cols="3"`, or `cols="4"` to wrap them into rows of that
