@@ -25,7 +25,7 @@ export default function ContactPage() {
       heading={heading}
       highlight={highlight}
     >
-      <CachedMDX source={content} />
+      <CachedMDX source={content} file="contact.mdx" />
     </ContactClient>
   );
 }

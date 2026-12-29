@@ -98,7 +98,12 @@ export interface MdxJsxNode {
   name?: string | null;
   attributes?: Array<{ type?: string; name?: string }>;
   children?: MdxJsxNode[];
+  position?: { start: { line: number } };
 }
+
+/** An error carrying the tag's line, as the parser's own errors do. */
+const refusal = (node: MdxJsxNode, message: string) =>
+  Object.assign(new Error(message), { line: node.position?.start.line });
 
 export function hardenRawHtml() {
   return (tree: MdxJsxNode) => {
@@ -113,10 +118,10 @@ export function hardenRawHtml() {
           if (BLOCKED_TAG_SET.has(name)) return false;
           // What MDX takes for a component: any name but a lowercase tag.
           if (/^[^a-z]|\./.test(name) && !COMPONENT_SET.has(name)) {
-            throw new Error(`Unknown component \`<${name}>\``);
+            throw refusal(child, `Unknown component \`<${name}>\``);
           }
           if (VOID_TAGS.has(name) && child.children?.length) {
-            throw new Error(`\`<${name}>\` cannot hold content`);
+            throw refusal(child, `\`<${name}>\` cannot hold content`);
           }
           if (Array.isArray(child.attributes)) {
             const owned = OWNED_ATTRS[name];

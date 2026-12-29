@@ -68,7 +68,7 @@ export default async function BlogPost({
         ])}
       />
       <BlogPostContent post={post} prev={prev} next={next}>
-        <CachedMDX source={post.content} />
+        <CachedMDX source={post.content} file={`blog/${post.slug}.mdx`} />
       </BlogPostContent>
     </>
   );

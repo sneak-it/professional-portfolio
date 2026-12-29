@@ -27,7 +27,8 @@ import Timeline, { Milestone } from '@/components/Timeline';
 import { isLocalSrc, localImageDimensions } from '@/lib/image';
 import { isExternalHref, isSafeHref } from '@/lib/href';
 import { BLOCKED_TAGS, type ComponentName } from '@/lib/harden';
-import { mdxErrorReason, mdxPlugins } from '@/lib/mdx-plugins';
+import { contentDir } from '@/lib/content';
+import { mdxPlugins, mdxProblem } from '@/lib/mdx-plugins';
 
 /**
  * Defense-in-depth allowlist for MDX rendering, over next-mdx-remote's
@@ -359,9 +360,12 @@ const COMPILE_CACHE_MAX = 64;
  */
 export async function CachedMDX({
   source,
+  file,
   cards = false,
 }: {
   source: string;
+  /** Where `source` comes from, under content/. Names it in the log. */
+  file: string;
   cards?: boolean;
 }) {
   // Prefixed so a project body never reuses a plain compile of the same text.
@@ -373,8 +377,9 @@ export async function CachedMDX({
   try {
     ({ content } = await compileMDX({ source, ...mdxRenderProps(cards) }));
   } catch (error) {
+    const from = contentDir(file);
     console.error(
-      `Cannot render an MDX body: ${mdxErrorReason(error)}. \`npm run check:content\` names the file.`,
+      `Cannot render MDX from "${from}": ${mdxProblem(error, source, from)}`,
     );
     content = <p>This text could not be displayed.</p>;
   }

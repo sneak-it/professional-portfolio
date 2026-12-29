@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { activeHeading, type Heading } from '@/lib/markdown';
+import { activeHeading } from '@/lib/active-heading';
+import type { Heading } from '@/lib/markdown';
 
 // Past the headings' scroll margin, where a jump lands them, so the one just
 // jumped to is current.

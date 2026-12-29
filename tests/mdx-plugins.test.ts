@@ -6,7 +6,7 @@ import path from 'node:path';
 import test, { after } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { serialize } from 'next-mdx-remote/serialize';
-import { mdxErrorReason, mdxPlugins } from '../lib/mdx-plugins.ts';
+import { mdxPlugins, mdxProblem } from '../lib/mdx-plugins.ts';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bodies-'));
 after(() => {
@@ -19,7 +19,7 @@ async function reason(source: string): Promise<string | null> {
     await serialize(source, { mdxOptions: mdxPlugins(false) });
     return null;
   } catch (e) {
-    return mdxErrorReason(e);
+    return mdxProblem(e, source, '');
   }
 }
 
@@ -78,16 +78,16 @@ void test('check:content names each body and note that does not compile', () => 
     { env: { ...process.env, CONTENT_DIR: root }, encoding: 'utf8' },
   );
   assert.equal(run.status, 1);
+  // The line in the file, not in the body.
   for (const message of [
-    'home.mdx: body does not compile: Unexpected character `3`',
-    'contact.mdx: body does not compile: Unknown component `<Callot>`',
-    'about.mdx: body does not compile: Unexpected end of file',
-    // The line in the file, not in the body.
-    'bad.mdx: body does not compile: Expected a closing tag for `<Card>` (6:1-6:7)',
-    'bad.mdx: body does not compile: Unexpected closing tag `</i>`',
-    'portfolio.mdx: sections.photography.note does not compile: Unexpected',
+    /home\.mdx: body does not compile: Unexpected character `3`.* \(line 1\)$/m,
+    /contact\.mdx: body does not compile: Unknown component `<Callot>` \(line 4\)$/m,
+    /about\.mdx: body does not compile: Unexpected end of file.* \(line 1\)$/m,
+    /bad\.mdx: body does not compile: Expected a closing tag for `<Card>` \(line 6\)$/m,
+    /bad\.mdx: body does not compile: Unexpected closing tag `<\/i>`.* \(line 5\)$/m,
+    /portfolio\.mdx: sections\.photography\.note does not compile: Unexpected.* \(line 4\)$/m,
   ]) {
-    assert.ok(run.stderr.includes(message), `${message}\n${run.stderr}`);
+    assert.match(run.stderr, message);
   }
   assert.match(run.stderr, /^6 error\(s\):$/m);
 });

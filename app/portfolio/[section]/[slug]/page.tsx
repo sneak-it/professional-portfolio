@@ -78,7 +78,11 @@ export default async function PortfolioItemPage({
           gallery={gallery}
           backHref={`/portfolio/${config.slug}`}
           backLabel={`Back to ${config.name}`}
-          note={config.note ? <CachedMDX source={config.note} /> : undefined}
+          note={
+            config.note ? (
+              <CachedMDX source={config.note} file="portfolio.mdx" />
+            ) : undefined
+          }
         />
       </>
     );
@@ -104,7 +108,11 @@ export default async function PortfolioItemPage({
 
         {project.content && project.content.trim() && (
           <div className="mt-8 flex flex-col gap-8">
-            <CachedMDX source={project.content} cards />
+            <CachedMDX
+              source={project.content}
+              file={`portfolio/${project.section}/${project.slug}.mdx`}
+              cards
+            />
           </div>
         )}
       </Container>

@@ -1,63 +1,105 @@
+import remarkGfm from 'remark-gfm';
+import remarkMdx from 'remark-mdx';
+import remarkParse from 'remark-parse';
+import { unified } from 'unified';
+import { hardenRawHtml, type MdxJsxNode } from './harden.ts';
 import { slugger } from './slug.ts';
 
 /**
- * Reads an MDX body as text for the frontmatter this project derives. Fenced
- * code is stripped first, so it counts toward neither read time nor headings.
+ * Text this project derives from an MDX body: summary, contents, word count.
+ * Read from the parsed tree, so nothing the page hides (comments, dropped tags)
+ * shows, and heading ids match the rendered ones.
  */
 
-// The end-of-input lookahead closes an unterminated fence.
-const FENCE =
-  /^ {0,3}(`{3,}|~{3,})[\s\S]*?(?:^ {0,3}\1[^\n]*\n?|$(?![\s\S]))/gm;
-
-/** Body with fenced code blocks removed, including an unterminated final one. */
-export function stripFences(source: string): string {
-  return source.replace(FENCE, '');
+interface MdNode extends MdxJsxNode {
+  type: string;
+  depth?: number;
+  value?: string;
+  children?: MdNode[];
 }
+
+const parser = unified().use(remarkParse).use(remarkGfm).use(remarkMdx);
+const harden = hardenRawHtml();
+
+/** The body as the page shows it. Throws where the page would show its fallback. */
+function parseBody(source: string): MdNode {
+  const tree = parser.parse(source) as MdNode;
+  harden(tree);
+  return tree;
+}
+
+/** Why a body does not parse, and its line if known. Null if it does. */
+export function bodyProblem(
+  source: string,
+): { reason: string; line: number | undefined } | null {
+  try {
+    parseBody(source);
+    return null;
+  } catch (e) {
+    const { message, line } = e as Error & { line?: number };
+    // Some parser errors give their position in the text alone.
+    const at = / \((\d+):[\d:-]+\)/.exec(message);
+    return {
+      reason: message.replace(at?.[0] ?? '', ''),
+      line: line ?? (at ? Number(at[1]) : undefined),
+    };
+  }
+}
+
+// Render as nothing, or not as prose.
+const SILENT: ReadonlySet<string> = new Set([
+  'mdxFlowExpression',
+  'mdxTextExpression',
+  'mdxjsEsm',
+  'definition',
+  'footnoteDefinition',
+  'footnoteReference',
+  'image',
+  'code',
+]);
+
+// Prose inside these belongs to a structure, not to the opening paragraph.
+const STRUCTURE: ReadonlySet<string> = new Set([
+  ...SILENT,
+  'blockquote',
+  'list',
+  'table',
+  'heading',
+]);
+
+/** Visible text of a node, with `gap` between its children. */
+function textOf(node: MdNode, gap = ''): string {
+  if (SILENT.has(node.type)) return '';
+  if (node.type === 'break') return ' ';
+  return (
+    node.value ?? (node.children ?? []).map((c) => textOf(c, gap)).join(gap)
+  );
+}
+
+const flatten = (text: string) => text.replace(/\s+/g, ' ').trim();
 
 const WORDS_PER_MINUTE = 225;
 
-/** Words outside fenced code, for a derived read time. */
-export function wordCount(source: string): number {
-  const words = stripFences(source).match(/\S+/g);
-  return words ? words.length : 0;
-}
-
 /** `"4 min read"`, rounded up from one minute. */
-export function readTime(source: string): string {
-  return `${Math.max(1, Math.round(wordCount(source) / WORDS_PER_MINUTE))} min read`;
+export function readTime(words: number): string {
+  return `${Math.max(1, Math.round(words / WORDS_PER_MINUTE))} min read`;
 }
 
 const EXCERPT_MAX = 200;
 
-// Structural lines: headings, JSX, images, quotes, tables,
-// list items, fence remnants, and frontmatter-ish separators.
-const SKIP_LINE = /^\s*([#<>|`~*+-]|!\[|\d+\.\s|:{3})/;
-
-/** Inline markdown reduced to plain text: links unwrapped, emphasis dropped. */
-function plainText(line: string): string {
-  return (
-    line
-      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-      .replace(/\[\^[^\]]*\]/g, '')
-      // `_` only at word edges: `max_connections` keeps its underscore.
-      .replace(/[*`~]|\b_+|_+\b/g, '')
-      .replace(/\s+/g, ' ')
-      .trim()
-  );
+/** Truncated on a word boundary. */
+function truncate(text: string): string {
+  if (text.length <= EXCERPT_MAX) return text;
+  const cut = text.lastIndexOf(' ', EXCERPT_MAX);
+  return `${text.slice(0, cut > 0 ? cut : EXCERPT_MAX).trimEnd()}…`;
 }
 
-/**
- * First prose paragraph as plain text, truncated on a word boundary, or `''` if
- * the body has no prose (a JSX-only or empty post).
- */
-export function firstParagraph(source: string): string {
-  for (const line of stripFences(source).split('\n')) {
-    if (line.trim() === '' || SKIP_LINE.test(line)) continue;
-    const flat = plainText(line);
-    if (flat === '') continue;
-    if (flat.length <= EXCERPT_MAX) return flat;
-    const cut = flat.lastIndexOf(' ', EXCERPT_MAX);
-    return `${flat.slice(0, cut > 0 ? cut : EXCERPT_MAX).trimEnd()}…`;
+function firstParagraph(node: MdNode): string {
+  if (STRUCTURE.has(node.type)) return '';
+  if (node.type === 'paragraph') return flatten(textOf(node));
+  for (const child of node.children ?? []) {
+    const text = firstParagraph(child);
+    if (text) return text;
   }
   return '';
 }
@@ -68,25 +110,46 @@ export interface Heading {
   id: string;
 }
 
-/**
- * `##`/`###` headings outside fenced code, in source order. Ids are numbered as
- * `rehypeHeadingIds` numbers the rendered ones, so TOC hrefs match the anchors.
- */
-export function headings(source: string): Heading[] {
+/** Numbered as `rehypeHeadingIds` numbers the rendered ones. */
+function headings(tree: MdNode): Heading[] {
   const found: Heading[] = [];
   const slug = slugger();
-  for (const [, hashes, raw] of stripFences(source).matchAll(
-    /^(#{2,3})[ \t]+(.+)$/gm,
-  )) {
-    const text = plainText(raw ?? '');
-    if (text === '') continue;
-    found.push({
-      depth: hashes?.length === 3 ? 3 : 2,
-      text,
-      id: slug(text),
-    });
-  }
+  const walk = (node: MdNode) => {
+    if (node.type === 'heading' && (node.depth === 2 || node.depth === 3)) {
+      const text = flatten(textOf(node));
+      const id = slug(text);
+      if (id) found.push({ depth: node.depth, text, id });
+      return;
+    }
+    // Rendered after the body, where the contents list does not reach.
+    if (node.type !== 'footnoteDefinition') node.children?.forEach(walk);
+  };
+  walk(tree);
   return found;
+}
+
+export interface BodyText {
+  /** Visible words outside code blocks. */
+  words: number;
+  /** First prose paragraph as plain text, or `''` if the body has none. */
+  excerpt: string;
+  /** `##`/`###` headings, in source order. */
+  headings: Heading[];
+}
+
+/** All empty for a body that does not parse: the page shows none of it either. */
+export function readBody(source: string): BodyText {
+  let tree: MdNode;
+  try {
+    tree = parseBody(source);
+  } catch {
+    return { words: 0, excerpt: '', headings: [] };
+  }
+  return {
+    words: textOf(tree, ' ').match(/\S+/g)?.length ?? 0,
+    excerpt: truncate(firstParagraph(tree)),
+    headings: headings(tree),
+  };
 }
 
 interface HastNode {
@@ -97,12 +160,15 @@ interface HastNode {
   children?: HastNode[];
 }
 
+// A footnote's number is not part of the title.
 const hastText = (node: HastNode): string =>
   node.type === 'text'
     ? (node.value ?? '')
-    : (node.children ?? []).map(hastText).join('');
+    : node.properties?.dataFootnoteRef !== undefined
+      ? ''
+      : (node.children ?? []).map(hastText).join('');
 
-/** Rehype plugin: an id on each h2/h3 without one, from its text, as `headings()` numbers it. */
+/** Rehype plugin: an id on each h2/h3 without one, from its text, as `readBody` numbers it. */
 export function rehypeHeadingIds() {
   return (tree: HastNode) => {
     const slug = slugger();
@@ -118,17 +184,4 @@ export function rehypeHeadingIds() {
     };
     walk(tree);
   };
-}
-
-/**
- * Index of the heading being read, or -1 above the first one. At the bottom of
- * the page it is the last heading: a short final section never reaches `line`.
- */
-export function activeHeading(
-  tops: number[],
-  line: number,
-  atBottom: boolean,
-): number {
-  if (atBottom) return tops.length - 1;
-  return tops.findLastIndex((top) => top <= line);
 }

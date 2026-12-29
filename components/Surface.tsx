@@ -10,11 +10,12 @@ const PADDING = {
   lg: 'p-6 sm:p-8 md:p-12',
 } as const;
 
-type Tag = 'div' | 'article' | 'section';
+const TAGS = ['div', 'article', 'section'] as const;
+type Tag = (typeof TAGS)[number];
 
 export default function Surface({
   padding = 'md',
-  as: Tag = 'div',
+  as = 'div',
   className = '',
   children,
 }: {
@@ -23,6 +24,8 @@ export default function Surface({
   className?: string;
   children: ReactNode;
 }) {
+  // Post bodies can pass any text, and React throws on a bad tag name.
+  const Tag = TAGS.includes(as) ? as : 'div';
   return (
     <Tag className={`surface ${PADDING[padding]} ${className}`}>{children}</Tag>
   );

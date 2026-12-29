@@ -12,7 +12,6 @@ import TagList from '@/components/TagList';
 import PostNav from '@/components/PostNav';
 import TableOfContents from '@/components/TableOfContents';
 import { coverFit, localImageDimensions } from '@/lib/image';
-import { headings } from '@/lib/markdown';
 import { PROSE, PROSE_CODE } from '@/lib/prose';
 import { avatarSrc, siteConfig } from '@/lib/site';
 import type { BlogPost, BlogPostSummary } from '@/lib/mdx';
@@ -44,7 +43,7 @@ export default async function BlogPostContent({
       fit={await coverFit(post.meta.image, 16 / 9)}
     />
   );
-  const toc = headings(post.content);
+  const toc = post.headings;
   // Fewer than four sections is shorter than the list describing them.
   const showToc =
     toc.length > 0 &&

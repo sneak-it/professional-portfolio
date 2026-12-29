@@ -42,7 +42,9 @@ export default async function PortfolioSectionPage({
   const { section } = await params;
   const config = getSection(section);
   if (!config) notFound();
-  const note = config.note ? <CachedMDX source={config.note} /> : undefined;
+  const note = config.note ? (
+    <CachedMDX source={config.note} file="portfolio.mdx" />
+  ) : undefined;
 
   return (
     <>

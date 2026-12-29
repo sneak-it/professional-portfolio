@@ -6,7 +6,7 @@ import {
   text,
   type MdxFile,
 } from './content.ts';
-import { firstParagraph, readTime } from './markdown.ts';
+import { readBody, readTime, type BodyText, type Heading } from './markdown.ts';
 import { slugify } from './slug.ts';
 import { byDateDesc } from './sort.ts';
 
@@ -32,6 +32,17 @@ export interface BlogPostSummary {
 
 export interface BlogPost extends BlogPostSummary {
   content: string;
+  headings: Heading[];
+}
+
+// Parsing takes up to 20 ms. Keyed by the frontmatter object, which an edit
+// to the file replaces.
+const bodies = new WeakMap<object, BodyText>();
+
+function bodyOf(file: MdxFile): BodyText {
+  let body = bodies.get(file.data);
+  if (!body) bodies.set(file.data, (body = readBody(file.content)));
+  return body;
 }
 
 /**
@@ -43,8 +54,8 @@ function postMeta(file: MdxFile): BlogPostMeta {
   return {
     ...data,
     tags: strings(data.tags),
-    readTime: text(data.readTime, readTime(file.content)),
-    excerpt: text(data.excerpt, firstParagraph(file.content)),
+    readTime: text(data.readTime, '') || readTime(bodyOf(file).words),
+    excerpt: text(data.excerpt, '') || bodyOf(file).excerpt,
     updated: text(data.updated, '') || undefined,
     image: text(data.image, '') || undefined,
   };
@@ -60,6 +71,7 @@ export function getPostBySlug(slug: string): BlogPost | null {
     slug: file.slug,
     meta: postMeta(file),
     content: file.content,
+    headings: bodyOf(file).headings,
   };
 }
 

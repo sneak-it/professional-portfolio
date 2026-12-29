@@ -60,7 +60,7 @@ export default function Home() {
                 className={`${styles.surface} surface mt-4 max-w-2xl mx-auto p-6`}
               >
                 <div className="text-xl text-balance text-gray-800 dark:text-gray-200 font-medium">
-                  <CachedMDX source={content} />
+                  <CachedMDX source={content} file="home.mdx" />
                 </div>
               </div>
             ) : null}

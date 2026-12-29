@@ -43,7 +43,7 @@ export default function AboutPage() {
         interestsHeading={interestsHeading}
         interestsBlurb={interestsBlurb}
       >
-        <CachedMDX source={content} />
+        <CachedMDX source={content} file="about.mdx" />
       </AboutClient>
     </>
   );

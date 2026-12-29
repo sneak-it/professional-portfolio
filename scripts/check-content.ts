@@ -13,7 +13,7 @@ import {
   readMdxFile,
 } from '../lib/content.ts';
 import { mediaFilePath } from '../lib/image.ts';
-import { mdxErrorReason, mdxPlugins } from '../lib/mdx-plugins.ts';
+import { mdxPlugins, mdxProblem } from '../lib/mdx-plugins.ts';
 import { PORTFOLIO_SECTIONS } from '../lib/portfolio.ts';
 import { slugify } from '../lib/slug.ts';
 
@@ -126,15 +126,10 @@ async function checkMdx(
   source: string,
   cards = false,
 ) {
-  // Blank lines stand in for what precedes it, so line numbers match the file.
-  const raw = fs.readFileSync(file, 'utf8');
-  const before = raw.slice(0, Math.max(0, raw.lastIndexOf(source)));
   try {
-    await serialize(before.replace(/[^\n]/g, '') + source, {
-      mdxOptions: mdxPlugins(cards),
-    });
+    await serialize(source, { mdxOptions: mdxPlugins(cards) });
   } catch (e) {
-    error(file, `${what} does not compile: ${mdxErrorReason(e)}`);
+    error(file, `${what} does not compile: ${mdxProblem(e, source, file)}`);
   }
 }
 

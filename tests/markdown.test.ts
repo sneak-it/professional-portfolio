@@ -1,36 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { compileMDX } from 'next-mdx-remote/rsc';
-import remarkGfm from 'remark-gfm';
-import {
-  activeHeading,
-  firstParagraph,
-  headings,
-  readTime,
-  rehypeHeadingIds,
-  stripFences,
-  wordCount,
-} from '../lib/markdown.ts';
+import { activeHeading } from '../lib/active-heading.ts';
+import { readBody, readTime as minutes } from '../lib/markdown.ts';
+import { mdxPlugins } from '../lib/mdx-plugins.ts';
 
-void test('stripFences removes fenced blocks and their contents', () => {
-  assert.equal(stripFences('a\n```ts\nconst x = 1;\n```\nb\n'), 'a\nb\n');
-  assert.equal(stripFences('a\n~~~\ncode\n~~~\nb\n'), 'a\nb\n');
-  assert.equal(stripFences('a\n  ```\n  code\n  ```\nb\n'), 'a\nb\n');
-  assert.equal(
-    stripFences('a\n```\nx\n```\nmid\n```\ny\n```\nz\n'),
-    'a\nmid\nz\n',
-  );
-});
-
-void test('stripFences closes an unterminated fence at end of input', () => {
-  assert.equal(stripFences('a\n```\nconst x = 1;\n# not a heading\n'), 'a\n');
-});
-
-void test('stripFences leaves prose and inline code alone', () => {
-  assert.equal(stripFences('use `code` inline\n'), 'use `code` inline\n');
-  assert.equal(stripFences('# heading\ntext\n'), '# heading\ntext\n');
-});
+const wordCount = (source: string) => readBody(source).words;
+const readTime = (source: string) => minutes(wordCount(source));
+const firstParagraph = (source: string) => readBody(source).excerpt;
+const headings = (source: string) => readBody(source).headings;
 
 void test('wordCount ignores fenced code', () => {
   const body = 'one two three\n```\nlots of code words here indeed\n```\n';
@@ -133,24 +113,81 @@ void test('headings numbers repeated titles and drops unslugable ones', () => {
   assert.deepEqual(headings('##Tight\n\n## ***\n'), []);
 });
 
-void test('compiled h2 and h3 ids match headings()', async () => {
-  const source =
-    '## Setup\n\n### Notes\n\n## Setup\n\n### Notes\n\n## The `code` [bit](/x)\n\n## Tuning max_connections\n\nA note.[^1]\n\n[^1]: Footnote.\n';
+/** Ids of the h2 and h3 the page renders, less the footnote list's own. */
+async function renderedIds(source: string): Promise<Array<string | undefined>> {
   const { content } = await compileMDX({
     source,
-    options: {
-      mdxOptions: {
-        remarkPlugins: [remarkGfm],
-        rehypePlugins: [rehypeHeadingIds],
-      },
+    components: {
+      Callout: ({ children }: { children?: ReactNode }) => children,
     },
+    options: { mdxOptions: mdxPlugins(false) },
   });
-  const html = renderToStaticMarkup(content);
-  const ids = [...html.matchAll(/<h[23][^>]* id="([^"]*)"/g)].map((m) => m[1]);
-  assert.deepEqual(ids, [
-    ...headings(source).map((h) => h.id),
-    'footnote-label',
-  ]);
+  return [
+    ...renderToStaticMarkup(content).matchAll(/<h[23][^>]* id="([^"]*)"/g),
+  ]
+    .map((m) => m[1])
+    .filter((id) => id !== 'footnote-label');
+}
+
+void test('every contents link has its anchor on the page', async () => {
+  for (const source of [
+    '## Setup\n\n### Notes\n\n## Setup\n\n### Notes\n\n## The `code` [bit](/x)\n\n## Tuning max_connections\n\nA note.[^1]\n\n[^1]: Footnote.\n',
+    '## A {/* c */}\n\n## B',
+    '## Foot[^1]\n\n[^1]: n',
+    '## ![alt](/x.png) Pic',
+    '> ## Quoted\n\n- ## In list',
+    '<Callout>\n## In callout\n</Callout>',
+    '## A &amp; B',
+    'Title\n---\n\n## Next',
+    '   ## Indented ##',
+    '## <b>Bold</b> tag',
+    '## a<br />b',
+    '## H\\*x',
+    '{/*\n## Gone\n*/}\n\n## Real',
+    '<form>\n## Dropped\n</form>\n\n## Kept',
+    '## Same\n\n> ## Same\n\n## Same',
+  ]) {
+    const ids = headings(source).map((h) => h.id);
+    assert.notEqual(ids.length, 0, source);
+    assert.deepEqual(ids, await renderedIds(source), source);
+  }
+});
+
+void test('text the page hides never reaches the summary or the contents', () => {
+  for (const hidden of [
+    '{/* note */}\n',
+    '{/*\n## Hidden\nnote\n*/}\n',
+    'export const note = "x"\n',
+    '[note]:\n  /editorial/draft\n',
+    '<button>\nEditorial note\n</button>\n',
+    '<script>\nnote\n</script>\n',
+  ]) {
+    assert.deepEqual(
+      readBody(`${hidden}\nWelcome.\n\n## Real\n`),
+      {
+        words: 2,
+        excerpt: 'Welcome.',
+        headings: [{ depth: 2, text: 'Real', id: 'real' }],
+      },
+      hidden,
+    );
+  }
+  assert.equal(firstParagraph('Hello {/* note */} there.\n'), 'Hello there.');
+});
+
+void test('a body the page cannot show gives no summary and no contents', () => {
+  for (const source of [
+    '## A\n\nSecret {note\n',
+    '## A\n\nn <5\n',
+    '## A\n\nSecret\n\n<Callot>x</Callot>\n',
+    '## A\n\nSecret\n\n<br>x</br>\n',
+  ]) {
+    assert.deepEqual(
+      readBody(source),
+      { words: 0, excerpt: '', headings: [] },
+      source,
+    );
+  }
 });
 
 // Tops are px from the viewport top, in document order; the line is 104px.
