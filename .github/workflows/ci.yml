@@ -1,8 +1,7 @@
 name: CI
 
+# On main, release-docker.yml runs the same checks before it publishes.
 on:
-  push:
-    branches: [ main ]
   pull_request:
     branches: [ main ]
 
@@ -16,48 +15,13 @@ permissions:
 jobs:
 
   quality:
-    name: Lint, Test, Build & Security Audit
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: '.nvmrc'
-          cache: 'npm'
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: npm audit (production, fail on high)
-        run: npm audit --omit=dev --audit-level=high
-
-      # Dev tooling never ships in the image, so it blocks only on critical.
-      - name: npm audit (all, fail on critical)
-        run: npm audit --audit-level=critical
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Format check
-        run: npm run format:check
-
-      - name: Test
-        run: npm test
-
-      - name: Build
-        run: npm run build
+    name: Quality
+    uses: ./.github/workflows/quality.yml
 
   docker-build:
     name: Docker Build
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # On main, release-docker.yml already builds and scans the image.
-    if: github.ref != 'refs/heads/main'
 
     permissions:
       contents: read
@@ -85,4 +49,4 @@ jobs:
           image-ref: professional-portfolio:test
           registry-username: ${{ github.actor }}
           registry-password: ${{ secrets.GITHUB_TOKEN }}
-          upload-artifact: ${{ github.event_name == 'pull_request' }}
+          upload-artifact: 'true'

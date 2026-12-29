@@ -5,9 +5,10 @@ on:
     types: [published]
   push:
     branches: [main]
-  # Rebuilds the latest release, so it gets base image fixes.
   schedule:
     - cron: '23 6 * * 1'
+  # Started by `weekly`, on the latest release's tag.
+  workflow_dispatch:
 
 # Release and weekly builds both move `latest`, so they queue instead of racing.
 concurrency:
@@ -16,43 +17,49 @@ concurrency:
 
 permissions:
   contents: read
-  packages: write
 
 env:
   IMAGE: ghcr.io/sneak-it/professional-portfolio
 
 jobs:
-  release:
-    name: Find Release
+  # So the latest release gets base image fixes. It runs on the tag itself: checking
+  # the tag out here would put its code into the caches main uses.
+  weekly:
+    name: Rebuild Latest Release
+    if: github.event_name == 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
-    outputs:
-      # Empty on a push to main, and on weekly runs before the first release.
-      tag: ${{ github.event.release.tag_name || steps.latest.outputs.tag }}
+      actions: write
     steps:
-      - name: Find latest release
-        id: latest
-        if: github.event_name == 'schedule'
+      - name: Start this workflow on the latest release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           tag=$(gh release list --json tagName,isLatest --jq '.[] | select(.isLatest).tagName')
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          # Empty before the first release.
+          if [ -n "$tag" ]; then gh workflow run release-docker.yml --ref "$tag"; fi
 
+  quality:
+    name: Quality
+    if: github.event_name != 'schedule'
+    uses: ./.github/workflows/quality.yml
+
+  # Skipped unless `quality` passed.
   build:
     name: Build and Push Image
-    needs: release
-    if: github.event_name == 'push' || needs.release.outputs.tag != ''
+    needs: quality
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Here only, so nothing `quality` installs can publish an image.
+    permissions:
+      contents: read
+      packages: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.release.outputs.tag }}
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v4
@@ -71,14 +78,12 @@ jobs:
         id: meta
         uses: docker/metadata-action@v6
         with:
-          # Labels name the checked-out commit; a weekly run's own commit is main's.
-          context: git
           images: ${{ env.IMAGE }}
           flavor: |
             latest=false
           tags: |
-            type=raw,value=latest,enable=${{ needs.release.outputs.tag != '' }}
-            type=semver,pattern={{version}},value=${{ needs.release.outputs.tag }},enable=${{ needs.release.outputs.tag != '' }}
+            type=raw,value=latest,enable=${{ github.ref_type == 'tag' }}
+            type=semver,pattern={{version}}
             type=raw,value=dev,enable=${{ github.event_name == 'push' }}
 
       - name: Build and push image by digest
