@@ -68,6 +68,29 @@ void test('mediaDir defaults to ./media and resolves MEDIA_DIR', () => {
   assert.equal(mediaDir('../private'), path.resolve('../private'));
 });
 
+void test('a replaced image is measured again, whatever sharp remembers', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'measure-'));
+  const file = path.join(dir, 'a.webp');
+  const write = async (width: number, time: number) => {
+    await sharp({
+      create: { width, height: 40, channels: 3, background: '#c33' },
+    })
+      .webp()
+      .toFile(file);
+    fs.utimesSync(file, time, time);
+    // On by default, and again whenever another copy of sharp loads.
+    sharp.cache(true);
+  };
+  try {
+    await write(60, 1);
+    assert.equal((await imageDimensions(file)).width, 60);
+    await write(90, 2);
+    assert.equal((await imageDimensions(file)).width, 90);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 void test('imageDimensions reports the served size: turned, long edge capped', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'image-test-'));
   const write = async (

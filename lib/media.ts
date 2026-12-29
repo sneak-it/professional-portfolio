@@ -15,6 +15,8 @@ export const MAX_EDGE = 3840;
 export interface Sanitized {
   body: Buffer;
   contentType: string;
+  /** `fileVersion` of the file as it was read. */
+  version: string;
 }
 
 /** Formats re-encoded as themselves; anything else decodable becomes JPEG. */
@@ -85,9 +87,13 @@ const CACHE_DIR = path.join(
 // Bump when rebuild() output changes, so stored copies and ETags turn over.
 const PIPELINE = 1;
 
-/** Changes with the file or `PIPELINE`: names both the ETag and the stored copy. */
+/**
+ * Changes with the file or `PIPELINE`: names both the ETag and the stored copy.
+ * `ctimeMs` moves even when a copy keeps the old size and `mtimeMs`.
+ */
 export function fileVersion(stat: fs.Stats): string {
-  return `${PIPELINE}-${stat.size.toString(36)}-${Math.trunc(stat.mtimeMs).toString(36)}`;
+  const micros = (ms: number) => Math.round(ms * 1000).toString(36);
+  return `${PIPELINE}-${stat.size.toString(36)}-${micros(stat.mtimeMs)}-${micros(stat.ctimeMs)}`;
 }
 
 /**
@@ -109,10 +115,10 @@ export async function sanitizeCached(
   const names = await fs.promises.readdir(dir).catch((): string[] => []);
   const hit = names.find((name) => name.startsWith(`${version}.`));
   if (hit) {
-    return {
-      body: await fs.promises.readFile(at(hit)),
-      contentType: `image/${hit.slice(version.length + 1)}`,
-    };
+    // Null when a request for a newer version of the file has just replaced it.
+    const body = await fs.promises.readFile(at(hit)).catch(() => null);
+    const contentType = `image/${hit.slice(version.length + 1)}`;
+    if (body) return { body, contentType, version };
   }
 
   const sanitized = await sanitize(file);
@@ -122,9 +128,12 @@ export async function sanitizeCached(
     const tmp = at(`.${randomUUID()}`);
     await fs.promises.writeFile(tmp, sanitized.body);
     const subtype = sanitized.contentType.slice('image/'.length);
-    await fs.promises.rename(tmp, at(`${version}.${subtype}`));
+    const stored = `${sanitized.version}.${subtype}`;
+    await fs.promises.rename(tmp, at(stored));
     await Promise.all(
-      names.map((old) => fs.promises.rm(at(old), { force: true })),
+      names
+        .filter((name) => name !== stored)
+        .map((old) => fs.promises.rm(at(old), { force: true })),
     );
   } catch {
     // Still served; only the next request rebuilds it again.
@@ -134,12 +143,21 @@ export async function sanitizeCached(
 }
 
 async function rebuild(file: string): Promise<Sanitized> {
-  const buffer = await fs.promises.readFile(file);
+  // Both from one open file, so a replacement cannot come between them.
+  const opened = await fs.promises.open(file);
+  let buffer: Buffer;
+  let version: string;
+  try {
+    version = fileVersion(await opened.stat());
+    buffer = await opened.readFile();
+  } finally {
+    await opened.close();
+  }
   const { format, pages } = await sharp(buffer).metadata();
 
   // No EXIF in SVG, and rasterizing would change what it is.
   if (format === 'svg') {
-    return { body: buffer, contentType: 'image/svg+xml' };
+    return { body: buffer, contentType: 'image/svg+xml', version };
   }
 
   const animated = (pages ?? 1) > 1;
@@ -155,5 +173,5 @@ async function rebuild(file: string): Promise<Sanitized> {
       .resize(MAX_EDGE, MAX_EDGE, { fit: 'inside', withoutEnlargement: true }),
   ).toBuffer();
 
-  return { body, contentType };
+  return { body, contentType, version };
 }

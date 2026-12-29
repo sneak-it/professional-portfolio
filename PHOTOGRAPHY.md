@@ -118,7 +118,9 @@ The rebuild is the mechanism. Metadata is not filtered out block by block, it is
 never copied into the new image, so there is no list of tags to keep up to date.
 
 Each version of a file is rebuilt once, on its first request, and the stripped copy is
-stored (the `media-cache` volume under compose). Changing the file starts a new version.
+stored (the `media-cache` volume under compose). Changing the file starts a new version. So
+does anything else that moves its change time: `chmod`, `chown`, restoring a backup, or
+moving to another host.
 
 Two consequences worth knowing:
 

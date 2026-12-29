@@ -5,7 +5,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
+import { imageDimensions } from '../lib/image.ts';
 import { limiter, sanitize, sanitizeCached } from '../lib/media.ts';
+import { replaceKeepingTime } from './replace-file.ts';
 
 /** The EXIF guarantee, asserted rather than documented. */
 
@@ -214,13 +216,57 @@ void test('sanitizeCached serves the stored copy while the file is unchanged', a
 void test('sanitizeCached rebuilds a changed file and drops the old copy', async () => {
   const cacheDir = path.join(tmp, 'cache-change');
   const file = scratch('change.jpg', await jpeg(60, 40));
-  await sanitizeCached(file, fs.statSync(file), cacheDir);
+  const before = fs.statSync(file);
+  await sanitizeCached(file, before, cacheDir);
 
   fs.writeFileSync(file, await jpeg(30, 20));
   const { body } = await sanitizeCached(file, fs.statSync(file), cacheDir);
 
   assert.equal((await metadata(body)).width, 30);
+  const stored = filesIn(cacheDir);
+  assert.equal(stored.length, 1);
+
+  // A request that began before the change keeps the new copy in place.
+  await sanitizeCached(file, before, cacheDir);
+  assert.deepEqual(filesIn(cacheDir), stored);
+});
+
+void test('a file replaced under its old time and size counts as changed', async () => {
+  const cacheDir = path.join(tmp, 'cache-same-time');
+  const svg = (width: number) =>
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="10"/>`;
+  const file = scratch('same.svg', Buffer.from(svg(10)));
+  // A whole second, so that putting the time back is exact.
+  fs.utimesSync(file, 1_700_000_000, 1_700_000_000);
+  const before = fs.statSync(file);
+  await sanitizeCached(file, before, cacheDir);
+  assert.equal((await imageDimensions(file)).width, 10);
+
+  replaceKeepingTime(file, svg(20));
+  const after = fs.statSync(file);
+  assert.deepEqual([after.mtimeMs, after.size], [before.mtimeMs, before.size]);
+
+  const { body } = await sanitizeCached(file, after, cacheDir);
+  assert.equal(body.toString(), svg(20));
+  assert.equal((await imageDimensions(file)).width, 20);
   assert.equal(filesIn(cacheDir).length, 1);
+});
+
+void test('sanitizeCached rebuilds a stored copy it cannot read', async (t) => {
+  t.mock.method(console, 'error', () => undefined);
+  const cacheDir = path.join(tmp, 'cache-unreadable');
+  const file = scratch('unreadable.jpg', await jpeg(60, 40));
+  await sanitizeCached(file, fs.statSync(file), cacheDir);
+  const [stored = ''] = filesIn(cacheDir);
+  fs.rmSync(stored);
+  fs.mkdirSync(stored);
+
+  const { body } = await sanitizeCached(file, fs.statSync(file), cacheDir);
+  assert.deepEqual(await metadata(body), {
+    hasMetadata: false,
+    width: 60,
+    height: 40,
+  });
 });
 
 void test('sanitizeCached still serves stripped bytes when the cache is unwritable', async (t) => {

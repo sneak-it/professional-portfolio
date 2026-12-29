@@ -69,7 +69,7 @@ export async function GET(
       'Content-Disposition': 'inline',
       'Content-Security-Policy': SANDBOX,
       'Cache-Control': CACHE_CONTROL,
-      ETag: etag,
+      ETag: `"${sanitized.version}"`,
     },
   });
 }

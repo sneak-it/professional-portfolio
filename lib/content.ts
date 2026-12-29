@@ -26,12 +26,17 @@ export interface MdxFile {
 }
 
 /**
- * Parsed files by path, invalidated on mtime change. Uncapped: a key needs a
- * real `.mdx` file. `data` is shared across requests, so treat it read-only.
+ * Parsed files by path, until the file's times change: `ctimeMs` moves even when
+ * a copy keeps `mtimeMs`. `data` is shared across requests, so treat it read-only.
  */
 const parseCache = new Map<
   string,
-  { mtimeMs: number; data: Record<string, unknown>; content: string }
+  {
+    mtimeMs: number;
+    ctimeMs: number;
+    data: Record<string, unknown>;
+    content: string;
+  }
 >();
 
 export interface ReadMdxOptions {
@@ -84,11 +89,11 @@ export function readMdxFile(
 
   try {
     // In the try: an unreadable file lands on the catch below.
-    const { mtimeMs } = fs.statSync(fullPath);
+    const { mtimeMs, ctimeMs } = fs.statSync(fullPath);
     let entry = parseCache.get(fullPath);
-    if (entry?.mtimeMs !== mtimeMs) {
+    if (entry?.mtimeMs !== mtimeMs || entry.ctimeMs !== ctimeMs) {
       const fileContents = fs.readFileSync(fullPath, 'utf8');
-      entry = { mtimeMs, ...parseFrontmatter(fileContents) };
+      entry = { mtimeMs, ctimeMs, ...parseFrontmatter(fileContents) };
       parseCache.set(fullPath, entry);
     }
     const { data, content } = entry;

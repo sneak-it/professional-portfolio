@@ -56,6 +56,7 @@ interface Size {
 
 interface Measured extends Size {
   mtimeMs: number;
+  ctimeMs: number;
   // Set by measureCover on first use.
   opaque?: boolean;
 }
@@ -70,10 +71,13 @@ export async function imageDimensions(imagePath: string): Promise<Size> {
 }
 
 async function measure(imagePath: string): Promise<Measured> {
-  const { mtimeMs } = await fs.promises.stat(imagePath);
+  const { mtimeMs, ctimeMs } = await fs.promises.stat(imagePath);
   const cached = dimensionCache.get(imagePath);
-  if (cached && cached.mtimeMs === mtimeMs) return cached;
+  if (cached?.mtimeMs === mtimeMs && cached.ctimeMs === ctimeMs) return cached;
 
+  // sharp remembers files by path, so a replaced one would keep its old size.
+  // Set here because every copy of sharp that loads turns this back on.
+  sharp.cache(false);
   const { width, height, orientation } = await sharp(imagePath).metadata();
   if (!width || !height) throw new Error(`no dimensions in ${imagePath}`);
 
@@ -84,6 +88,7 @@ async function measure(imagePath: string): Promise<Measured> {
   const scale = Math.min(1, MAX_EDGE / Math.max(w, h));
   const entry: Measured = {
     mtimeMs,
+    ctimeMs,
     width: Math.round(w * scale),
     height: Math.round(h * scale),
   };

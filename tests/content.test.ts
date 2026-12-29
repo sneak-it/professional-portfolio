@@ -15,6 +15,7 @@ import {
   text,
 } from '../lib/content.ts';
 import { NAME_RULE } from '../lib/slug.ts';
+import { replaceKeepingTime } from './replace-file.ts';
 
 void test('list passes arrays through and rejects everything else', () => {
   assert.deepEqual(list([1, 2]), [1, 2]);
@@ -146,6 +147,9 @@ void test('readMdxFile re-reads a file after it changes', () => {
     const again = readMdxFile(dir, 'post');
     assert.equal(again?.data.title, 'Second');
     assert.equal(again?.content, 'body two');
+
+    replaceKeepingTime(file, '---\ntitle: Third\n---\nbody three');
+    assert.equal(readMdxFile(dir, 'post')?.data.title, 'Third');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

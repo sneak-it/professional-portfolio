@@ -86,6 +86,33 @@ void test('a photo is sent again only after it changes', async () => {
   assert.notEqual(changed.headers.get('etag'), etag);
 });
 
+for (const stored of [true, false]) {
+  void test(`a photo replaced during a request has its own ETag, stored copy: ${stored}`, async (t) => {
+    const name = `swap-${stored}.jpg`;
+    fs.writeFileSync(at(name), photo);
+    if (stored) await get(name);
+
+    const { readdir } = fs.promises;
+    t.mock.method(
+      fs.promises,
+      'readdir',
+      async (dir: string) => {
+        const names = await readdir(dir).catch((): string[] => []);
+        // Another request stores the new photo, which removes the old copy.
+        fs.writeFileSync(at(name), await sharp(photo).resize(30).toBuffer());
+        for (const old of names) fs.rmSync(path.join(dir, old));
+        return names;
+      },
+      { times: 1 },
+    );
+    const swapped = await get(name);
+    assert.equal(swapped.status, 200);
+    assert.equal((await sharp(await swapped.bytes()).metadata()).width, 30);
+    const etag = swapped.headers.get('etag') ?? '';
+    assert.equal((await get(name, etag)).status, 304);
+  });
+}
+
 void test('a file that cannot be stripped is never sent', async (t) => {
   const logged = t.mock.method(console, 'error', () => undefined);
   fs.writeFileSync(at('notes.jpg'), 'private notes');
