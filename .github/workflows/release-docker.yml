@@ -47,25 +47,32 @@ jobs:
     if: github.event_name != 'schedule'
     uses: ./.github/workflows/quality.yml
 
-  # Skipped unless `quality` passed.
+  # Skipped unless `quality` passed. Each platform builds on its own kind of machine:
+  # emulating ARM on x64 is about eight times slower.
   build:
-    name: Build and Push Image
+    name: Build and Push Image (${{ matrix.arch }})
     needs: quality
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
     # Not workflow-wide, so neither `quality` nor the scanner can publish an image.
     permissions:
       contents: read
       packages: write
     outputs:
-      digest: ${{ steps.build.outputs.digest }}
+      # One digest per platform. GitHub skips an empty output, so neither job clears the other's.
+      amd64: ${{ matrix.arch == 'amd64' && steps.build.outputs.digest || '' }}
+      arm64: ${{ matrix.arch == 'arm64' && steps.build.outputs.digest || '' }}
       metadata: ${{ steps.meta.outputs.json }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
-
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v4
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -94,26 +101,27 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
-          platforms: linux/amd64,linux/arm64
+          platforms: linux/${{ matrix.arch }}
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha,scope=image
-          cache-to: type=gha,mode=max,scope=image
+          # One scope per platform, or each job would overwrite the other's cache.
+          cache-from: type=gha,scope=image-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=image-${{ matrix.arch }},ignore-error=true
           provenance: true
           sbom: true
 
-  # On both platforms the image is published for. A failure leaves the digest untagged.
+  # On both platforms the image is published for. A failure leaves the digests untagged.
   check:
-    name: Check Image (${{ matrix.platform }})
+    name: Check Image (${{ matrix.arch }})
     needs: build
     strategy:
       # One platform's findings must not cancel the other's report.
       fail-fast: false
       matrix:
         include:
-          - platform: linux/amd64
+          - arch: amd64
             runner: ubuntu-latest
-          - platform: linux/arm64
+          - arch: arm64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
@@ -122,7 +130,7 @@ jobs:
       packages: read
     env:
       # Trivy scans linux/amd64 on every machine unless told otherwise.
-      TRIVY_PLATFORM: ${{ matrix.platform }}
+      TRIVY_PLATFORM: linux/${{ matrix.arch }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -138,14 +146,14 @@ jobs:
       - name: Scan image
         uses: ./.github/actions/trivy-scan
         with:
-          image-ref: ${{ env.IMAGE }}@${{ needs.build.outputs.digest }}
+          image-ref: ${{ env.IMAGE }}@${{ needs.build.outputs[matrix.arch] }}
           registry-username: ${{ github.actor }}
           registry-password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Start image
         uses: ./.github/actions/start-image
         with:
-          image-ref: ${{ env.IMAGE }}@${{ needs.build.outputs.digest }}
+          image-ref: ${{ env.IMAGE }}@${{ needs.build.outputs[matrix.arch] }}
 
   # Skipped unless both platforms passed.
   tag:
@@ -163,11 +171,12 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Apply tags to the checked image
+      - name: Join the checked platforms into one tagged image
         env:
           META_JSON: ${{ needs.build.outputs.metadata }}
-          DIGEST: ${{ needs.build.outputs.digest }}
+          AMD64: ${{ needs.build.outputs.amd64 }}
+          ARM64: ${{ needs.build.outputs.arm64 }}
         run: |
           docker buildx imagetools create \
             $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$META_JSON") \
-            "$IMAGE@$DIGEST"
+            "$IMAGE@$AMD64" "$IMAGE@$ARM64"
