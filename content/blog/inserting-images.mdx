@@ -17,7 +17,7 @@ Every post has two distinct kinds of images: the cover shown in the header, and 
 
 The cover is not written in the body. It comes from the `image` field in the frontmatter above, and renders through `next/image`. This post ships without one, so the header shows the accent-gradient fallback instead; set `image: '/media/images/blog/cover.jpg'` to use a real file.
 
-Covers must sit under `/media/` and carry no query string, which is what `images.localPatterns` in `next.config.ts` permits. Anything else gets a 400 from the optimizer rather than being rendered. Note also that `next/image` refuses SVG unless `dangerouslyAllowSVG` is enabled, which it is not, so covers need a raster format.
+Covers must sit under `/media/` and carry no query string, which is what `images.localPatterns` in `next.config.ts` permits. The optimizer refuses anything else, so the cover never renders. Note also that `next/image` refuses SVG unless `dangerouslyAllowSVG` is enabled, which it is not, so covers need a raster format.
 
 ## Inline images
 
@@ -43,7 +43,7 @@ The `caption` is optional, so `Figure` also works as a plain block-level image w
 
 ## Allowed sources
 
-Every image on this site comes from this origin. The CSP sets `img-src 'self'` with no remote hosts and no `data:`, and `next.config.ts` declares no `images.remotePatterns`, so a remote URL fails at both layers: the browser blocks the plain `<img>`, and `/_next/image` returns a 400 instead of fetching it.
+Every image on this site comes from this origin. The CSP sets `img-src 'self'` with no remote hosts and no `data:`, and `next.config.ts` declares no `images.remotePatterns`, so a remote URL fails at both layers: the browser blocks the plain `<img>`, and `/_next/image` refuses to fetch it.
 
 That is deliberate. It keeps the image optimizer from acting as a server-side fetcher that anonymous requests can aim at other hosts, and it removes a whole class of confusion where a cover silently renders blank because the remote host redirected somewhere the CSP does not list.
 

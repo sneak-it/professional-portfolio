@@ -31,11 +31,12 @@ Only `title` and `date` are required. This file sets all of them:
 | `tags` | four of them | The only taxonomy: filter chips plus `keywords` |
 | `excerpt` | overridden | Derived from the first paragraph when omitted |
 | `readTime` | `12 min read` | Derived from the word count when omitted |
-| `draft` | `true` | Keeps it out of every listing, still reachable |
+| `draft` | `true` | Keeps it out of every listing, still reachable. So does any value but `false` |
 | `toc` | `true` | Forces this Contents block; `false` suppresses it |
 
 `excerpt` and `readTime` are set here only to prove an override wins. Leave both
-out and the pipeline derives them from the body, ignoring fenced code.
+out and the pipeline derives them from the body, ignoring fenced code and
+anything the page does not show, such as a comment.
 
 <Callout type="warn" title="Cover images must be raster">
   A cover goes through `next/image`, and SVG optimisation is disabled, so an
@@ -417,6 +418,26 @@ JavaScript expressions are not evaluated either. A brace expression is dropped
 outright, inline or on its own line, so no post can execute code. Write the
 braces inside a code span to show them at all: `{2 + 2}` stays four characters
 and never becomes `4`.
+
+A comment goes in braces too, as `{/* a note to yourself */}`. There is one
+right below this line, and it appears nowhere on the site, not even in the page
+source:
+
+{/* AUTHOR NOTE: only someone reading this file sees this. */}
+
+Some mistakes stop the body from being read at all. The page keeps its title and
+cover, and the body becomes "This text could not be displayed." Each of these
+lines does that on its own:
+
+```md
+<Calout>A mistyped component name.</Calout>
+I <3 this.
+A brace { that never closes.
+<!-- An HTML comment. -->
+```
+
+Write `\<` and `\{` when you mean the characters. `npm run check:content` finds
+these mistakes before you publish, and the server log names the file.
 
 Client components are not exposed at all. `GalleryView`, `ShareButton`, and the
 rest would ship JavaScript for every post that mentioned them. The code blocks'
