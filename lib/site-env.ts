@@ -45,6 +45,20 @@ export function siteUrl(raw = process.env.SITE_URL): string {
   return DEFAULT_URL;
 }
 
+/** A profile link: unset shows `placeholder`, empty or unusable hides the link. */
+export function socialUrl(
+  name: string,
+  raw: string | undefined,
+  placeholder: string,
+): string {
+  const value = raw?.trim() ?? placeholder;
+  if (value === '' || isHttpUrl(value)) return value;
+  console.warn(
+    `[site] ${name} "${value}" is not an absolute http(s) URL; left out.`,
+  );
+  return '';
+}
+
 /**
  * Profiles that are also the owner (schema.org `sameAs`): `links` plus `extra`
  * split on commas and whitespace, http(s) only, placeholders dropped, deduped.

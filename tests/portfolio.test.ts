@@ -137,3 +137,30 @@ void test('no frontmatter slip publishes a draft project or gallery', async (t) 
     assert.equal(getProjectItem('open-source', slug)?.title, 'T', slug);
   }
 });
+
+void test('a project button needs a link that is safe to follow', () => {
+  const dir = path.join(root, 'portfolio/open-source');
+  const project = (link: string) => {
+    fs.writeFileSync(
+      path.join(dir, 'linked.mdx'),
+      `---\ntitle: T\nlink: ${JSON.stringify(link)}\ngithub: ${JSON.stringify(link)}\n---\n`,
+    );
+    mtime += 1;
+    fs.utimesSync(path.join(dir, 'linked.mdx'), mtime, mtime);
+    return getProjectItem('open-source', 'linked');
+  };
+  fs.mkdirSync(dir, { recursive: true });
+  for (const link of ['https://example.com', '/blog/x', 'mailto:a@b.c']) {
+    const item = project(link);
+    assert.equal(item?.link, link);
+    assert.equal(item.github, link);
+    assert.equal(item.linkLabel, 'Visit Site');
+  }
+  for (const link of ['javascript:alert(1)', 'java\nscript:x', 'data:,x', '']) {
+    const item = project(link);
+    assert.ok(item);
+    assert.equal(item.link, undefined, link);
+    assert.equal(item.github, undefined, link);
+    assert.equal(item.linkLabel, undefined, link);
+  }
+});

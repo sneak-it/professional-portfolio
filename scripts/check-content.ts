@@ -1,20 +1,24 @@
 /**
  * Linter for content/: `npm run check:content`. Catches what the renderers
- * tolerate silently: typo'd keys, empty titles, tags spelled two ways, bodies
- * that do not compile. Errors exit 1; the rest is informational.
+ * tolerate silently: typo'd keys, empty titles, tags spelled two ways, dead
+ * links, bodies that do not compile. Errors exit 1; the rest is informational.
  */
 import fs from 'fs';
 import path from 'path';
 import { serialize } from 'next-mdx-remote/serialize';
+import { INTEREST_ICON_NAMES, SKILL_ICON_NAMES } from '../lib/about.ts';
+import { parseChart, type BarProps, type MarkerProps } from '../lib/chart.ts';
 import {
   contentDir,
   isDraft,
   listMdxSlugs,
   readMdxFile,
 } from '../lib/content.ts';
+import { isSafeHref } from '../lib/href.ts';
 import { loadableCover } from '../lib/image.ts';
-import { mediaFilePath } from '../lib/image-src.ts';
+import { mediaDir, mediaFilePath } from '../lib/image-src.ts';
 import { mdxPlugins, mdxProblem } from '../lib/mdx-plugins.ts';
+import { navLinks } from '../lib/nav.ts';
 import { PORTFOLIO_SECTIONS } from '../lib/portfolio.ts';
 import { NAME_RULE, safeSlug, slugify } from '../lib/slug.ts';
 
@@ -30,6 +34,8 @@ interface Schema {
   lists: string[];
   /** Keys that must be text; an empty key reads as absent. */
   texts: string[];
+  /** Keys that hold a link. */
+  links: string[];
   /** Whether loose content in the body gets a card; null if no page shows it. */
   bodyCards: boolean | null;
 }
@@ -51,6 +57,7 @@ const BLOG: Schema = {
   tags: true,
   lists: [],
   texts: ['image', 'excerpt', 'readTime'],
+  links: [],
   bodyCards: false,
 };
 
@@ -72,6 +79,7 @@ const PROJECT: Schema = {
   tags: false,
   lists: ['tech'],
   texts: ['coverImage', 'link', 'linkLabel', 'github'],
+  links: ['link', 'github'],
   bodyCards: true,
 };
 
@@ -91,6 +99,7 @@ const GALLERY: Schema = {
   tags: false,
   lists: [],
   texts: ['coverImage', 'cardDescription'],
+  links: [],
   bodyCards: null,
 };
 
@@ -120,17 +129,159 @@ function checkText(file: string, key: string, value: unknown) {
   error(file, `${key} must be text, not ${got}`);
 }
 
-/** MDX the page would replace with its fallback line. */
+/** An image the page would leave out or draw broken. */
+async function checkImage(file: string, label: string, src: string) {
+  const full = mediaFilePath(src);
+  if (full === null) {
+    error(
+      file,
+      `${label} "${src}" is not a site-relative media path (in a file name, write # as %23, ? as %3F, % as %25)`,
+    );
+  } else if (!fs.existsSync(full)) {
+    error(file, `${label} "${src}" has no file under media/`);
+  } else if ((await loadableCover(src)) === '') {
+    error(file, `${label} "${src}" is damaged or not an image`);
+  }
+}
+
+const PAGES = new Set<string>([
+  ...navLinks.map(({ href }) => href),
+  ...PORTFOLIO_SECTIONS.map(({ slug }) => `/portfolio/${slug}`),
+  '/feed.xml',
+  '/sitemap.xml',
+]);
+
+function leadsSomewhere(pathname: string): boolean {
+  const at = pathname.replace(/(.)\/$/, '$1');
+  const media = mediaFilePath(at);
+  if (media !== null) return fs.existsSync(media);
+  if (PAGES.has(at)) return true;
+  return (
+    /^\/(blog|portfolio\/[^/]+)\/[^/]+$/.test(at) &&
+    fs.existsSync(contentDir(`${at.slice(1)}.mdx`))
+  );
+}
+
+const HERE = 'https://relative.invalid';
+
+/** A link on the page at `page` that is dropped or dead. Other sites are not visited. */
+function checkLink(
+  file: string,
+  label: string,
+  href: string,
+  page: string,
+  ids?: Set<string>,
+) {
+  const at = `${label} "${href}"`;
+  if (!isSafeHref(href)) {
+    error(
+      file,
+      `${at} is not http, https or mailto, so it is not shown as a link`,
+    );
+    return;
+  }
+  const { host, pathname, hash } = new URL(href, HERE + page);
+  if (host !== new URL(HERE).host) return;
+  if (ids && hash && pathname === page) {
+    if (!ids.has(hash.slice(1))) {
+      error(file, `${at} matches no heading in this text`);
+    }
+  } else if (href === '' || !leadsSomewhere(pathname)) {
+    const hint = /^$|^\//.test(href) ? '' : ' (another site needs https://)';
+    error(file, `${at} leads to no page or file here${hint}`);
+  }
+}
+
+/** An element or component of a body, as its page builds it. */
+interface Node {
+  tagName?: string;
+  name?: string | null;
+  properties?: Record<string, unknown>;
+  attributes?: Array<{ name?: string; value?: unknown }>;
+  children?: Node[];
+}
+
+/** Where each element or component keeps its address. */
+const LINK_IN = new Map([
+  ['a', 'href'],
+  ['MdxRawLink', 'href'],
+  ['CoverCard', 'href'],
+]);
+const IMAGE_IN = new Map([
+  ['img', 'src'],
+  ['MdxRawImage', 'src'],
+  ['Figure', 'src'],
+  ['CoverImage', 'src'],
+  ['CoverCard', 'coverImage'],
+]);
+
+const propsOf = (node: Node): Record<string, unknown> =>
+  node.properties ??
+  Object.fromEntries<unknown>(
+    (node.attributes ?? []).map(({ name = '', value }) => [
+      name,
+      value ?? true,
+    ]),
+  );
+
+/** MDX the page would replace with its fallback line, or show in part. */
 async function checkMdx(
   file: string,
   source: string,
+  page: string,
   { cards = false, field = '' } = {},
 ) {
+  // Browsers scroll up for `#top` without a matching id.
+  const ids = new Set(['top']);
+  const links = new Set<string>();
+  const images = new Set<string>();
+  const charts: Node[] = [];
+  const collect = (node: Node) => {
+    const tag = node.tagName ?? node.name ?? '';
+    const props = propsOf(node);
+    if (typeof props.id === 'string') ids.add(props.id);
+    if (tag === 'BarChart') charts.push(node);
+
+    const href = props[LINK_IN.get(tag) ?? ''];
+    if (typeof href === 'string') links.add(href);
+    else if (tag === 'CoverCard') links.add('');
+
+    const src = props[IMAGE_IN.get(tag) ?? ''];
+    // A cover may have no image; an image without an address shows nothing.
+    if (typeof src === 'string' && src) images.add(src);
+    else if (IMAGE_IN.has(tag) && !tag.startsWith('Cover')) images.add('');
+
+    node.children?.forEach(collect);
+  };
+
+  const plugins = mdxPlugins(cards);
   try {
-    await serialize(source, { mdxOptions: mdxPlugins(cards) });
+    await serialize(source, {
+      mdxOptions: {
+        ...plugins,
+        rehypePlugins: [...plugins.rehypePlugins, () => collect],
+      },
+    });
   } catch (e) {
     const why = mdxProblem(e, source, file, field);
     error(file, `${field || 'body'} does not compile: ${why}`);
+    return;
+  }
+
+  const label = field || 'body';
+  for (const href of links) checkLink(file, `${label} link`, href, page, ids);
+  for (const src of images) await checkImage(file, `${label} image`, src);
+  for (const { children = [] } of charts) {
+    const all = (tag: string) =>
+      children.filter(({ name }) => name === tag).map(propsOf);
+    try {
+      parseChart(
+        all('Bar') as unknown as BarProps[],
+        all('Marker') as unknown as MarkerProps[],
+      );
+    } catch (e) {
+      error(file, `chart not drawn: ${(e as Error).message}`);
+    }
   }
 }
 
@@ -170,6 +321,24 @@ function checkTags(file: string, value: unknown) {
     const byName = spellings.get(slug) ?? new Map<string, string[]>();
     byName.set(name, [...(byName.get(name) ?? []), file]);
     spellings.set(slug, byName);
+  }
+}
+
+/** A gallery's `alt` map: text, for photos that exist. */
+function checkAlt(file: string, slug: string, value: unknown) {
+  if (value == null) return;
+  if (!isMap(value)) {
+    error(file, 'alt must be nested keys, one per photo');
+    return;
+  }
+  const folder = `portfolio/photography/${slug}`;
+  // No folder at all is a checkout without its photographs.
+  const here = fs.existsSync(path.join(mediaDir(), folder));
+  for (const [photo, words] of Object.entries(value)) {
+    checkText(file, `alt "${photo}"`, words);
+    if (here && !fs.existsSync(path.join(mediaDir(), folder, photo))) {
+      error(file, `alt "${photo}" is not a file in media/${folder}`);
+    }
   }
 }
 
@@ -215,17 +384,7 @@ async function checkFile(dir: string, slug: string, schema: Schema) {
 
   const src = data[schema.image];
   if (typeof src === 'string' && src.trim() !== '') {
-    const full = mediaFilePath(src);
-    if (full === null) {
-      error(
-        file,
-        `${schema.image} "${src}" is not a site-relative media path (in a file name, write # as %23, ? as %3F, % as %25)`,
-      );
-    } else if (!fs.existsSync(full)) {
-      error(file, `${schema.image} "${src}" has no file under media/`);
-    } else if ((await loadableCover(src)) === '') {
-      error(file, `${schema.image} "${src}" is damaged or not an image`);
-    }
+    await checkImage(file, schema.image, src);
   }
 
   for (const key of schema.lists) {
@@ -236,10 +395,19 @@ async function checkFile(dir: string, slug: string, schema: Schema) {
   }
   for (const key of schema.texts) checkText(file, key, data[key]);
 
+  const page = `/${path.relative(contentDir(), path.join(dir, slug))}`;
+  for (const key of schema.links) {
+    const href = data[key];
+    if (typeof href === 'string' && href.trim() !== '') {
+      checkLink(file, key, href, page);
+    }
+  }
+
   if (schema.tags) checkTags(file, data.tags);
+  if (schema === GALLERY) checkAlt(file, slug, data.alt);
 
   if (schema.bodyCards !== null) {
-    await checkMdx(file, parsed.content, { cards: schema.bodyCards });
+    await checkMdx(file, parsed.content, page, { cards: schema.bodyCards });
   }
 
   if (isDraft(data)) {
@@ -250,42 +418,63 @@ async function checkFile(dir: string, slug: string, schema: Schema) {
   }
 }
 
-/** The about.mdx keys `getAbout` reads as text. */
-const ABOUT_TEXTS = [
-  'heading',
-  'description',
-  'skillsHeading',
-  'skillsBlurb',
-  'interestsHeading',
-  'interestsBlurb',
-];
-
-/** home.mdx and contact.mdx: the body only. */
-async function checkPageBody(name: string) {
+/**
+ * A single page's file: unknown keys, and values in `texts` the page would drop.
+ * Null if it is absent or unreadable.
+ */
+function readPage(name: string, texts: string[], others: string[] = []) {
   const file = path.join(contentDir(), `${name}.mdx`);
-  if (!fs.existsSync(file)) return;
+  if (!fs.existsSync(file)) return null;
   const parsed = readMdxFile(contentDir(), name);
-  if (parsed === null) error(file, 'unreadable or unparseable');
-  else await checkMdx(file, parsed.content);
-}
-
-/** about.mdx: values and entries the About page would skip or show empty. */
-async function checkAbout() {
-  const file = path.join(contentDir(), 'about.mdx');
-  if (!fs.existsSync(file)) return;
-  const parsed = readMdxFile(contentDir(), 'about');
   if (parsed === null) {
     error(file, 'unreadable or unparseable');
-    return;
+    return null;
   }
-  const { data } = parsed;
+  const { data, content } = parsed;
   for (const key of Object.keys(data)) {
-    if (![...ABOUT_TEXTS, 'skills', 'interests'].includes(key)) {
+    if (![...texts, ...others].includes(key)) {
       error(file, `unknown frontmatter key "${key}"`);
     }
   }
-  for (const key of ABOUT_TEXTS) checkText(file, key, data[key]);
-  for (const key of ['skills', 'interests']) {
+  for (const key of texts) checkText(file, key, data[key]);
+  return { file, data, content };
+}
+
+async function checkHome() {
+  const page = readPage('home', ['eyebrow', 'headline'], ['words']);
+  if (page === null) return;
+  const { words } = page.data;
+  if (words !== undefined && !isStringList(words)) {
+    error(page.file, 'words must be a list of strings');
+  }
+  await checkMdx(page.file, page.content, '/');
+}
+
+async function checkContact() {
+  const page = readPage('contact', ['heading', 'highlight', 'description']);
+  if (page) await checkMdx(page.file, page.content, '/contact');
+}
+
+/** about.mdx: also the entries the page would skip or show empty. */
+async function checkAbout() {
+  const page = readPage(
+    'about',
+    [
+      'heading',
+      'description',
+      'skillsHeading',
+      'skillsBlurb',
+      'interestsHeading',
+      'interestsBlurb',
+    ],
+    ['skills', 'interests'],
+  );
+  if (page === null) return;
+  const { file, data, content } = page;
+  for (const [key, icons] of [
+    ['skills', SKILL_ICON_NAMES],
+    ['interests', INTEREST_ICON_NAMES],
+  ] as const) {
     const value = data[key];
     if (value === undefined) continue;
     if (!Array.isArray(value)) {
@@ -294,50 +483,30 @@ async function checkAbout() {
     }
     value.forEach((entry: unknown, i) => {
       const item = (entry ?? {}) as Record<string, unknown>;
+      const at = `${key} entry ${i + 1}`;
       if (typeof item.name !== 'string' || item.name.trim() === '') {
-        error(file, `${key} entry ${i + 1} has no name`);
+        error(file, `${at} has no name`);
       } else if (key === 'skills' && !isStringList(item.items)) {
-        error(file, `skills entry ${i + 1}: items must be a list of strings`);
+        error(file, `${at}: items must be a list of strings`);
       } else if (key === 'interests') {
-        checkText(file, `interests entry ${i + 1}: blurb`, item.blurb);
+        checkText(file, `${at}: blurb`, item.blurb);
+      }
+      if (item.icon != null && !icons.some((icon) => icon === item.icon)) {
+        error(
+          file,
+          `${at}: icon ${JSON.stringify(item.icon)} is not one of ${icons.join(', ')}`,
+        );
       }
     });
   }
-  await checkMdx(file, parsed.content);
+  await checkMdx(file, content, '/about');
 }
 
-/** blog.mdx: unknown keys, and a description the page would drop. */
-function checkBlogPage() {
-  const file = path.join(contentDir(), 'blog.mdx');
-  if (!fs.existsSync(file)) return;
-  const parsed = readMdxFile(contentDir(), 'blog');
-  if (parsed === null) {
-    error(file, 'unreadable or unparseable');
-    return;
-  }
-  for (const key of Object.keys(parsed.data)) {
-    if (key !== 'description') error(file, `unknown frontmatter key "${key}"`);
-  }
-  checkText(file, 'description', parsed.data.description);
-}
-
-/** portfolio.mdx: unknown sections or keys, and values the pages would drop. */
+/** portfolio.mdx: also unknown sections, and section values the pages would drop. */
 async function checkPortfolioPage() {
-  const file = path.join(contentDir(), 'portfolio.mdx');
-  if (!fs.existsSync(file)) return;
-  const parsed = readMdxFile(contentDir(), 'portfolio');
-  if (parsed === null) {
-    error(file, 'unreadable or unparseable');
-    return;
-  }
-  const { data } = parsed;
-  for (const key of Object.keys(data)) {
-    if (!['description', 'sections'].includes(key)) {
-      error(file, `unknown frontmatter key "${key}"`);
-    }
-  }
-  checkText(file, 'description', data.description);
-  if (data.sections === undefined) return;
+  const page = readPage('portfolio', ['description'], ['sections']);
+  if (!page || page.data.sections === undefined) return;
+  const { file, data } = page;
   if (!isMap(data.sections)) {
     error(file, 'sections must be nested keys');
     return;
@@ -357,7 +526,9 @@ async function checkPortfolioPage() {
         }
       }
       if (typeof copy.note === 'string') {
-        await checkMdx(file, copy.note, { field: `sections.${slug}.note` });
+        await checkMdx(file, copy.note, `/portfolio/${slug}`, {
+          field: `sections.${slug}.note`,
+        });
       }
     }
   }
@@ -428,11 +599,12 @@ for (const section of PORTFOLIO_SECTIONS) {
   for (const slug of listMdxSlugs(dir)) await checkFile(dir, slug, schema);
 }
 
-await checkPageBody('home');
-await checkPageBody('contact');
+await checkHome();
+await checkContact();
 await checkAbout();
-checkBlogPage();
 await checkPortfolioPage();
+readPage('blog', ['description']);
+readPage('not-found', ['title', 'message']);
 
 checkTagVocabulary();
 

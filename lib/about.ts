@@ -4,7 +4,8 @@ import { contentDir, list, readMdxFile, strings, text } from './content.ts';
  * About-page content from `content/about.mdx`, bind-mount editable. `icon` is a
  * stable key, so this stays presentation-free; AboutClient maps it to JSX.
  */
-export type SkillIcon = 'ops' | 'network' | 'data' | 'business';
+export const SKILL_ICON_NAMES = ['ops', 'network', 'data', 'business'] as const;
+export type SkillIcon = (typeof SKILL_ICON_NAMES)[number];
 
 export interface SkillGroup {
   name: string;
@@ -12,8 +13,15 @@ export interface SkillGroup {
   items: string[];
 }
 
-export type InterestIcon =
-  'server' | 'bot' | 'gamepad' | 'camera' | 'wrench' | 'sprout';
+export const INTEREST_ICON_NAMES = [
+  'server',
+  'bot',
+  'gamepad',
+  'camera',
+  'wrench',
+  'sprout',
+] as const;
+export type InterestIcon = (typeof INTEREST_ICON_NAMES)[number];
 
 export interface Interest {
   name: string;

@@ -11,6 +11,7 @@ import {
   monogram,
   profileUrls,
   siteUrl,
+  socialUrl,
 } from './site-env';
 
 /**
@@ -29,10 +30,16 @@ if (!process.env.SITE_NAME) {
   );
 }
 
-// `??`: an empty value blanks the link out (callers hide it), an unset one
-// keeps the placeholder.
-const github = process.env.SITE_GITHUB_URL?.trim() ?? GITHUB_PLACEHOLDER;
-const linkedin = process.env.SITE_LINKEDIN_URL?.trim() ?? LINKEDIN_PLACEHOLDER;
+const github = socialUrl(
+  'SITE_GITHUB_URL',
+  process.env.SITE_GITHUB_URL,
+  GITHUB_PLACEHOLDER,
+);
+const linkedin = socialUrl(
+  'SITE_LINKEDIN_URL',
+  process.env.SITE_LINKEDIN_URL,
+  LINKEDIN_PLACEHOLDER,
+);
 
 export const siteConfig = {
   name,

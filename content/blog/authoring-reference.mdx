@@ -60,12 +60,13 @@ so this sentence starts on its own line inside the same paragraph.
 - External: [react.dev](https://react.dev), which opens in a new tab
 - Explicit mail: [say hello](mailto:hello@example.com)
 - Bare autolinks: https://nextjs.org, www.typescriptlang.org, hello@example.com
-- Blocked scheme: [this one](javascript:alert(1)) renders as text with no link
+- Blocked scheme: `[this one](javascript:alert(1))` renders as its text, with no link
 
 External links carry `rel="noopener"`; links to this site's own pages
 navigate in place, with no full reload. Only `http`, `https`, and `mailto`
 survive. Fragments stay in the tab, so a [jump to the tables below](#tables)
-behaves normally.
+behaves normally. `npm run check:content` names a link that would be dropped, or that
+leads to no page of this site.
 
 ## Images
 
@@ -104,9 +105,11 @@ than 36rem:
 </FigureRow>
 
 Images must be same-origin, under `media/`. An off-site `src` renders nothing
-at all rather than leaking a request:
+at all rather than leaking a request, and `npm run check:content` names it:
 
+```md
 ![Nothing renders here](https://example.com/remote.png)
+```
 
 ## Lists
 
@@ -457,11 +460,13 @@ Inside a diagram, a line the renderer can't read is dropped without a warning,
 so check that every node and edge made it onto the page.
 
 A chart value that isn't a number replaces the chart with an error naming the
-bar, rather than breaking the post:
+bar, rather than breaking the post. `npm run check:content` finds it first:
 
+```mdx
 <BarChart title="A typo">
   <Bar label="2019" value="38O,875" />
 </BarChart>
+```
 
 [^one]: The first footnote. Definitions can sit anywhere in the file; they are
     always collected here, in reference order.

@@ -12,6 +12,7 @@ import {
   text,
   type MdxFile,
 } from './content.ts';
+import { isSafeHref } from './href.ts';
 import { titleFromSlug } from './slug.ts';
 import { byDateDesc, byName } from './sort.ts';
 
@@ -144,9 +145,15 @@ function sectionDir(section: SectionSlug): string {
 
 // -- Project sections --------------------------------------------------------
 
+/** Checked as links in page bodies are; an unsafe one gets no button. */
+function buttonHref(value: unknown): string | undefined {
+  const href = text(value, '');
+  return href && isSafeHref(href) ? href : undefined;
+}
+
 function projectSummary(section: SectionSlug, file: MdxFile): ProjectSummary {
   const { data } = file;
-  const link = text(data.link, '') || undefined;
+  const link = buttonHref(data.link);
   return {
     section,
     slug: file.slug,
@@ -159,7 +166,7 @@ function projectSummary(section: SectionSlug, file: MdxFile): ProjectSummary {
     tech: strings(data.tech),
     link,
     linkLabel: link && (text(data.linkLabel, '') || 'Visit Site'),
-    github: text(data.github, '') || undefined,
+    github: buttonHref(data.github),
   };
 }
 

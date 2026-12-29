@@ -9,6 +9,7 @@ import {
   monogram,
   profileUrls,
   siteUrl,
+  socialUrl,
   theme,
 } from '../lib/site-env.ts';
 
@@ -169,4 +170,19 @@ void test('theme falls back to sunset for unknown values', (t) => {
   const warn = t.mock.method(console, 'warn', () => undefined);
   assert.equal(theme('mono'), 'sunset');
   assert.equal(warn.mock.callCount(), 1);
+});
+
+void test('socialUrl hides a profile link that is not a full web address', (t) => {
+  const { mock } = t.mock.method(console, 'warn', () => undefined);
+  const url = (raw?: string) => socialUrl('SITE_GITHUB_URL', raw, 'https://p');
+  assert.equal(url(undefined), 'https://p');
+  assert.equal(url(' https://github.com/me '), 'https://github.com/me');
+  // Empty is how a link is hidden on purpose.
+  assert.equal(url(''), '');
+  assert.equal(mock.callCount(), 0);
+
+  const bad = ['javascript:alert(1)', 'github.com/me', '/me', '//github.com'];
+  for (const raw of bad) assert.equal(url(raw), '', raw);
+  assert.equal(mock.callCount(), bad.length);
+  assert.match(String(mock.calls[1]?.arguments[0]), /SITE_GITHUB_URL/);
 });

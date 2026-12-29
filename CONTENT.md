@@ -96,16 +96,23 @@ The Portfolio page and its three sections. Frontmatter only; the body is ignored
 npm run check:content
 ```
 
-Compiles every body and section note a page shows: one that does not compile, such as an
-unescaped `<3` or a mistyped component, leaves "This text could not be displayed." in its
-place. Then lints every blog post, every portfolio entry, `about.mdx`, `blog.mdx`, and
-`portfolio.mdx` (the other special pages above get the body check only, and `not-found.mdx`
-none): a filename that cannot be a URL, missing required fields, unknown keys (a typo'd
-`catgeory:` otherwise does nothing), unparseable dates, a `draft` that is the string `'true'` rather
-than a boolean, a list where text belongs or text where a list belongs (the page would
-drop the value), About skills and interests with no `name`, a cover image with no file
-under `media/` or a damaged one, and colliding tag spellings. Also prints the full tag
-vocabulary with counts. Exits non-zero on error.
+Checks every post, portfolio entry, and special page for mistakes the site would hide
+rather than report:
+
+- **Bodies and section notes:** text that does not compile, such as an unescaped `<3` or a
+  mistyped component, which leaves "This text could not be displayed." in its place. Then
+  links to a page, file, or heading that is not there, links the page drops because they
+  are not `http`, `https`, or `mailto`, images with no file under `media/` or a damaged
+  one, and charts that cannot be drawn. Links to other sites are not visited.
+- **Frontmatter:** missing required fields, unknown keys (a typo'd `catgeory:` otherwise
+  does nothing), unparseable dates, a `draft` that is the string `'true'` rather than a
+  boolean, a list where text belongs or text where a list belongs (the page would drop the
+  value), covers and links as above, About skills and interests with no `name` or an
+  unknown `icon`, and `alt` keys that match no photo.
+- **Across files:** a filename that cannot be a URL, and colliding tag spellings.
+
+Also prints the full tag vocabulary with counts. Exits non-zero on error. CI runs it on
+the sample content.
 
 ## Drafts and scheduled posts
 

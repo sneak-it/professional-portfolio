@@ -72,7 +72,8 @@ alt:
 ```
 
 Keys that match no file are ignored, and files that match no key get the positional
-fallback, so a rename fails quietly. `npm run check:content` does not cross-check them.
+fallback, so a rename fails quietly on the site. `npm run check:content` names each key
+that matches no file, once the gallery's folder exists.
 
 ## File formats
 
@@ -192,7 +193,7 @@ local `docker build .` leaves them out just as the release workflow's clean chec
 ## Checks
 
 ```bash
-npm run check:content   # frontmatter: required fields, unknown keys, dates, cover paths
+npm run check:content   # frontmatter: required fields, unknown keys, dates, cover paths, alt keys
 npm test                # includes the two guards below
 ```
 

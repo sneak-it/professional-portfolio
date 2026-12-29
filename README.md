@@ -51,8 +51,8 @@ optional, a missing or misplaced `.env` is not an error: the container logs
 | `SITE_BACKGROUND` | `gradient` (still), `solid`, `dots`, `grain`, or `topographic` for animated contour lines on desktop (phones and reduced motion get the gradient). | `gradient` |
 | `SITE_THEME` | Accent colors: `sunset` (amber to rose), `ocean`, `forest`, or `violet`. | `sunset` |
 | `SITE_AVATAR_URL` | Portrait on the about page and blog byline. Site-relative only; see [DOCKER.md](DOCKER.md). | `/media/images/avatar-placeholder.png` |
-| `SITE_GITHUB_URL` | GitHub profile link. Empty hides it. | `https://github.com/your-username` |
-| `SITE_LINKEDIN_URL` | LinkedIn profile link. Empty hides it. | `https://linkedin.com/in/your-profile` |
+| `SITE_GITHUB_URL` | GitHub profile link, with `https://`. Empty hides it. | `https://github.com/your-username` |
+| `SITE_LINKEDIN_URL` | LinkedIn profile link, with `https://`. Empty hides it. | `https://linkedin.com/in/your-profile` |
 | `SITE_EMAIL` | Contact email. Unset omits the contact card. | unset |
 | `SITE_JOB_TITLE` | Job title in the structured data. | unset |
 | `SITE_PROFILE_URLS` | Extra profile URLs that are also you, comma-separated; tells search engines these profiles and the site are one person. GitHub and LinkedIn are included automatically. | unset |
