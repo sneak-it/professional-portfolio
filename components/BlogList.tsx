@@ -163,7 +163,7 @@ export default function BlogList({
 
       {totalPages > 1 && (
         <nav
-          className="mt-16 flex items-center justify-center gap-2"
+          className="mt-16 flex flex-wrap items-center justify-center gap-2"
           aria-label="Blog pagination"
         >
           {currentPage > 1 ? (
