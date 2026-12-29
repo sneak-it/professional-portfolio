@@ -10,8 +10,15 @@ after(() => {
 });
 process.env.CONTENT_DIR = root;
 process.env.MEDIA_DIR = path.join(root, 'media');
-const { galleryPhotosChanged, getPortfolioPage, getSection } =
-  await import('../lib/portfolio.ts');
+const {
+  galleryPhotosChanged,
+  getPhotographyGalleries,
+  getPhotographyGallery,
+  getPortfolioPage,
+  getProjectItem,
+  getProjectItems,
+  getSection,
+} = await import('../lib/portfolio.ts');
 
 // readMdxFile caches by mtime, so each rewrite moves the mtime forward.
 let mtime = Date.now() / 1000;
@@ -79,4 +86,54 @@ void test('galleryPhotosChanged takes the newest of the folder and its photos', 
     '2026-03-01T00:00:00.000Z',
   );
   assert.equal(galleryPhotosChanged('missing'), undefined);
+});
+
+// Each hides `draft: true` from the parser, or could.
+const meta = "title: 'T'\ndescription: 'd'\ndraft: true";
+const drafts: Record<string, string> = {
+  correct: `---\n${meta}\n---\nBody.\n`,
+  'byte-order-mark': `\uFEFF---\n${meta}\n---\nBody.\n`,
+  'trailing-space': `--- \n${meta}\n---\nBody.\n`,
+  'never-closed': `---\n${meta}\n\nBody.\n`,
+  'never-opened': `${meta}\n---\nBody.\n`,
+  'blank-line-first': `\n---\n${meta}\n---\nBody.\n`,
+  'four-dashes': `----\n${meta}\n----\nBody.\n`,
+  'indented-close': `---\n${meta}\n ---\nBody.\n`,
+  'text-above': `# T\n\n---\n${meta}\n---\nBody.\n`,
+  'old-mac-lines': `---\r${meta.replaceAll('\n', '\r')}\r---\rBody.\r`,
+};
+
+void test('no frontmatter slip publishes a draft project or gallery', async (t) => {
+  t.mock.method(console, 'error', () => undefined);
+  for (const section of ['open-source', 'photography']) {
+    const dir = path.join(root, 'portfolio', section);
+    fs.mkdirSync(dir, { recursive: true });
+    for (const [slug, source] of Object.entries(drafts)) {
+      fs.writeFileSync(path.join(dir, `${slug}.mdx`), source);
+    }
+    fs.writeFileSync(path.join(dir, 'live.mdx'), "---\ntitle: 'L'\n---\n");
+  }
+
+  // `live` proves the listings work at all.
+  assert.deepEqual(
+    getProjectItems('open-source').map((item) => item.slug),
+    ['live'],
+  );
+  assert.deepEqual(
+    getPhotographyGalleries().map((item) => item.slug),
+    ['live'],
+  );
+  // At its own address a draft is a marked preview, or nothing.
+  for (const slug of Object.keys(drafts)) {
+    for (const item of [
+      getProjectItem('open-source', slug),
+      await getPhotographyGallery(slug),
+    ]) {
+      assert.ok(item === null || item.draft === true, slug);
+    }
+  }
+  // The slips an editor does not show still leave the preview working.
+  for (const slug of ['correct', 'byte-order-mark', 'trailing-space']) {
+    assert.equal(getProjectItem('open-source', slug)?.title, 'T', slug);
+  }
 });

@@ -97,6 +97,8 @@ export interface SectionSummary {
 }
 
 const portfolioDirectory = contentDir('portfolio');
+// A file whose frontmatter was not recognized has no title, and may be a draft.
+const ENTRY = { required: ['title'] };
 const mediaPhotographyDirectory = path.join(
   mediaDir(),
   'portfolio/photography',
@@ -147,7 +149,7 @@ function projectSummary(section: SectionSlug, file: MdxFile): ProjectSummary {
   return {
     section,
     slug: file.slug,
-    title: text(data.title, file.slug),
+    title: data.title as string,
     description: text(data.description, ''),
     coverImage: text(data.coverImage, ''),
     date: text(data.date, ''),
@@ -164,14 +166,14 @@ export function getProjectItem(
   section: SectionSlug,
   slug: string,
 ): ProjectItem | null {
-  const file = readMdxFile(sectionDir(section), slug);
+  const file = readMdxFile(sectionDir(section), slug, ENTRY);
   if (file === null) return null;
   return { ...projectSummary(section, file), content: file.content };
 }
 
 /** Listing: metadata only, no MDX body. */
 export function getProjectItems(section: SectionSlug): ProjectSummary[] {
-  return listMdxFiles(sectionDir(section))
+  return listMdxFiles(sectionDir(section), ENTRY)
     .map((file) => projectSummary(section, file))
     .sort(byDateDesc);
 }
@@ -265,11 +267,11 @@ async function scanImages(
 export async function getPhotographyGallery(
   slug: string,
 ): Promise<GalleryItem | null> {
-  const file = readMdxFile(sectionDir('photography'), slug);
+  const file = readMdxFile(sectionDir('photography'), slug, ENTRY);
   if (file === null) return null;
 
   const { data } = file;
-  const title = text(data.title, file.slug);
+  const title = data.title as string;
   const images = (await scanImages(file.slug, altMap(data.alt))).map(
     (image, i, all) => ({
       ...image,
@@ -295,13 +297,13 @@ export async function getPhotographyGallery(
  * hub via `getSectionSummaries`.
  */
 export function getPhotographyGalleries(): GallerySummary[] {
-  return listMdxFiles(sectionDir('photography'))
+  return listMdxFiles(sectionDir('photography'), ENTRY)
     .map((mdx) => {
       const { data } = mdx;
       return {
         section: 'photography' as const,
         slug: mdx.slug,
-        title: text(data.title, mdx.slug),
+        title: data.title as string,
         description: text(data.description, ''),
         cardDescription: text(data.cardDescription, '') || undefined,
         coverImage: galleryCoverSrc(mdx.slug, data.coverImage),

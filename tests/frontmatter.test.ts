@@ -49,3 +49,42 @@ void test('parseFrontmatter does not throw on non-object frontmatter', () => {
 void test('parseFrontmatter throws on malformed YAML', () => {
   assert.throws(() => parseFrontmatter('---\na: [\n---\nbody'));
 });
+
+// Both slips are invisible in an editor, so the file looks correct.
+void test('parseFrontmatter ignores a byte-order mark and spaces after ---', () => {
+  for (const src of [
+    '\uFEFF---\ndraft: true\n---\nbody',
+    '\uFEFF---\r\ndraft: true\r\n---\r\nbody',
+    '--- \ndraft: true\n---\nbody',
+    '---\t\r\ndraft: true\r\n---\r\nbody',
+  ]) {
+    assert.deepEqual(
+      parseFrontmatter(src),
+      { data: { draft: true }, content: 'body' },
+      JSON.stringify(src),
+    );
+  }
+});
+
+void test('parseFrontmatter throws when the closing --- is missing', () => {
+  for (const src of [
+    '---\ndraft: true\n\nbody\n',
+    '\uFEFF--- \r\ndraft: true\r\n\r\nbody\r\n',
+    '---\n# note\ntitle: A\n\nbody\n',
+    '---\nskills:\n  - A\n',
+  ]) {
+    assert.throws(() => parseFrontmatter(src), /no closing ---/, src);
+  }
+});
+
+void test('parseFrontmatter leaves a body that opens with a rule alone', () => {
+  for (const src of [
+    '---\n\nProse under a rule.\n',
+    '---\n\nNote: prose with a colon.\n',
+    '---\nProse with no blank line.\n',
+    '---\nhttps://example.com\n',
+    '---',
+  ]) {
+    assert.deepEqual(parseFrontmatter(src), { data: {}, content: src }, src);
+  }
+});

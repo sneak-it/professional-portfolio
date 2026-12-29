@@ -1,13 +1,21 @@
 import { isNode, LineCounter, parse, parseDocument } from 'yaml';
 
-const FRONTMATTER_RE = /^---\r?\n(.*?)\r?\n---\r?\n?/s;
+// Allows what an editor does not show: a byte-order mark and trailing spaces.
+const FRONTMATTER_RE = /^\uFEFF?---[ \t]*\r?\n(.*?)\r?\n---\r?\n?/s;
+// `---` right above a `key:` line, unlike a rule above prose.
+const UNCLOSED_RE = /^\uFEFF?---[ \t]*\r?\n(?:#.*\n)*[\w-]+:\s/;
 
 export function parseFrontmatter(src: string): {
   data: Record<string, unknown>;
   content: string;
 } {
   const match = src.match(FRONTMATTER_RE);
-  if (!match) return { data: {}, content: src };
+  if (!match) {
+    if (UNCLOSED_RE.test(src)) {
+      throw new Error('frontmatter has no closing ---');
+    }
+    return { data: {}, content: src };
+  }
   const data = (parse(match[1] ?? '') ?? {}) as Record<string, unknown>;
   return { data, content: src.slice(match[0].length) };
 }

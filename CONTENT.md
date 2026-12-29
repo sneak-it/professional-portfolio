@@ -115,6 +115,10 @@ counts, and sitemap, but keeps it reachable at its own URL with `noindex, nofoll
 A future `date` does the same, so a post publishes itself once that date arrives. Nothing
 is scheduled server-side: each request re-reads the file.
 
+A post, project, or gallery without a readable `title` is left off the site and named in
+the server log. That includes a file whose `---` lines are missing or mistyped, so its
+`draft: true` cannot be lost.
+
 ## Blog posts
 
 1. Create a `.mdx` file in `content/blog/`. The filename becomes the URL slug.
@@ -198,7 +202,8 @@ copy one, rename it, edit.
 ### Adding a project
 
 1. Create a `.mdx` file in the matching section folder. The filename becomes the slug.
-2. Add frontmatter. The detail page only renders buttons/lists for fields you fill in:
+2. Add frontmatter. `title` and `description` are required, and the detail page only
+   renders buttons/lists for fields you fill in:
 
    ```mdx
    ---
