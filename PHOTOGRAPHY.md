@@ -209,7 +209,9 @@ If the second one fails, strip that file before committing it.
 
 ## Replacing and removing
 
-Removing a file removes it from the gallery on the next request.
+Removing a file removes it from the gallery on the next request, and the site stops
+serving it at once, resized copies included. A CDN or browser that already has the photo
+may keep it for about a week.
 
 Replacing a file **under the same name** shows up on its own within about two weeks. The
 optimizer re-checks the original once its own copy is a week old (`images.minimumCacheTTL`),

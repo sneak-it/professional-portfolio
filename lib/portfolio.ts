@@ -1,11 +1,7 @@
 import fs from 'fs';
 import path from 'path';
-import {
-  imageDimensions,
-  loadableCover,
-  mediaDir,
-  mediaFilePath,
-} from './image.ts';
+import { imageDimensions, loadableCover } from './image.ts';
+import { mediaDir, mediaFilePath } from './image-src.ts';
 import {
   contentDir,
   isDraft,

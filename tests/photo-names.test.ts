@@ -34,8 +34,8 @@ process.env.MEDIA_DIR = path.join(root, 'media');
 process.chdir(root);
 
 const { GET } = await import('../app/media/[...path]/route.ts');
-const { isCanonicalSrc } = await import('../lib/image-src.ts');
-const { localImageDimensions, mediaFilePath } = await import('../lib/image.ts');
+const { isCanonicalSrc, mediaFilePath } = await import('../lib/image-src.ts');
+const { localImageDimensions } = await import('../lib/image.ts');
 const { toSlide } = await import('../lib/lightbox.ts');
 const { getPhotographyGalleries, getPhotographyGallery } =
   await import('../lib/portfolio.ts');

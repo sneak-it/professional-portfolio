@@ -1,53 +1,12 @@
 import fs from 'fs';
-import path from 'path';
 import sharp from 'sharp';
+import { mediaFilePath } from './image-src.ts';
 import { MAX_EDGE, isOpaque } from './media.ts';
 
 /**
- * Server-only: same-origin src validation, `media/` containment, and a
- * dimension read memoized by (path, mtime). The gallery scan and the MDX <img>
- * renderer stamp the dimensions to avoid CLS. lib/media.ts serves the bytes.
+ * Server-only: a dimension read memoized by (path, mtime). The gallery scan and
+ * the MDX <img> renderer stamp it to avoid CLS. lib/media.ts serves the bytes.
  */
-
-/**
- * True for a root-relative path on this origin, matching the `img-src 'self'`
- * CSP. Gates the MDX <img> renderer so an off-origin src fails at render.
- */
-export function isLocalSrc(src: unknown): src is string {
-  return (
-    typeof src === 'string' && src.startsWith('/') && !src.startsWith('//')
-  );
-}
-
-/** `MEDIA_DIR` (absolute, or relative to the cwd), else ./media. */
-export function mediaDir(raw = process.env.MEDIA_DIR): string {
-  const dir = raw?.trim();
-  return dir
-    ? path.resolve(/*turbopackIgnore: true*/ dir)
-    : path.join(process.cwd(), 'media');
-}
-
-/**
- * Filesystem path backing a `/media/...` URL, or null if it resolves outside
- * `dir` or is not a plain path: `#`, `?` and `%` in a file name must be encoded.
- * SITE_AVATAR_URL and the route's `[...path]` both arrive from outside, so the
- * containment check is a real boundary.
- */
-export function mediaFilePath(
-  src: unknown,
-  dir: string = mediaDir(),
-): string | null {
-  if (!isLocalSrc(src)) return null;
-  if (!/^\/media(?:\/[^?#]*)?$/.test(src)) return null;
-  let rel: string;
-  try {
-    rel = decodeURIComponent(src.slice('/media'.length));
-  } catch {
-    return null;
-  }
-  const full = path.resolve(dir, `.${rel}`);
-  return full === dir || full.startsWith(dir + path.sep) ? full : null;
-}
 
 interface Size {
   width: number;

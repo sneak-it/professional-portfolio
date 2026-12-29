@@ -12,7 +12,8 @@ import {
   listMdxSlugs,
   readMdxFile,
 } from '../lib/content.ts';
-import { loadableCover, mediaFilePath } from '../lib/image.ts';
+import { loadableCover } from '../lib/image.ts';
+import { mediaFilePath } from '../lib/image-src.ts';
 import { mdxPlugins, mdxProblem } from '../lib/mdx-plugins.ts';
 import { PORTFOLIO_SECTIONS } from '../lib/portfolio.ts';
 import { NAME_RULE, safeSlug, slugify } from '../lib/slug.ts';

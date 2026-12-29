@@ -1,6 +1,9 @@
 import './load-tsx.ts';
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test, { after } from 'node:test';
 import {
   unstable_doesMiddlewareMatch,
   unstable_getResponseFromNextConfig,
@@ -10,13 +13,20 @@ import nextConfig from '../next.config.ts';
 
 const { config, proxy } = await import('../proxy.ts');
 
+const media = fs.mkdtempSync(path.join(os.tmpdir(), 'proxy-'));
+process.env.MEDIA_DIR = media;
+after(() => {
+  fs.rmSync(media, { recursive: true, force: true });
+});
+fs.writeFileSync(path.join(media, 'a.jpg'), '');
+
 const get = (path: string) => proxy(new NextRequest(`https://n${path}`));
 const image = (src: string) =>
   `/_next/image?w=640&q=75&url=${encodeURIComponent(src)}`;
 
-void test('a page gets a policy whose nonce is new on every response', () => {
-  const nonces = ['/', '/blog/x', '/'].map((path) => {
-    const { headers } = get(path);
+void test('a page gets a policy whose nonce is new on every response', async () => {
+  const responses = await Promise.all(['/', '/blog/x', '/'].map(get));
+  const nonces = responses.map(({ headers }) => {
     const policy = headers.get('content-security-policy') ?? '';
     const nonce = /script-src 'self' 'nonce-([^']+)'/.exec(policy)?.[1];
     assert.ok(nonce, policy);
@@ -35,13 +45,45 @@ void test('a page gets a policy whose nonce is new on every response', () => {
   assert.equal(new Set(nonces).size, nonces.length);
 });
 
-void test('an image is optimized under its normal address only', () => {
-  const passed = get(image('/media/a.jpg'));
-  assert.equal(passed.headers.get('x-middleware-next'), '1');
+const passes = async (src: string) => {
+  const { headers, status } = await get(image(src));
+  const passed = headers.get('x-middleware-next') === '1';
+  assert.equal(status, passed ? 200 : 404, src);
+  return passed;
+};
+
+void test('an image is optimized under its normal address only', async () => {
+  assert.equal(await passes('/media/a.jpg'), true);
   for (const src of ['/media/%61.jpg', '/media//a.jpg', '/media/a.jpg#1', '']) {
-    assert.equal(get(image(src)).status, 404, src);
+    assert.equal(await passes(src), false, src);
   }
-  assert.equal(get('/_next/image').status, 404);
+  assert.equal((await get('/_next/image')).status, 404);
+});
+
+void test('a deleted photo is refused, so its stored copy is not served', async () => {
+  for (const name of ['gone.jpg', 'été & #1 100%.jpg']) {
+    const src = `/media/trip/${encodeURIComponent(name)}`;
+    const file = path.join(media, 'trip', name);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, '');
+    assert.equal(await passes(src), true, name);
+    fs.rmSync(file);
+    assert.equal(await passes(src), false, name);
+    fs.rmdirSync(path.dirname(file));
+    assert.equal(await passes(src), false, `${name}, folder gone too`);
+  }
+});
+
+void test('a photo that cannot be checked keeps its stored copy', async (t) => {
+  for (const code of ['EIO', 'EACCES', 'ESTALE']) {
+    const error = Object.assign(new Error(code), { code });
+    t.mock.method(fs.promises, 'access', () => Promise.reject(error));
+    assert.equal(await passes('/media/a.jpg'), true, code);
+  }
+});
+
+void test('an address outside media/ is left for Next to refuse', async () => {
+  assert.equal(await passes('/no-such-page'), true);
 });
 
 void test('the proxy runs on pages and optimized images, not on other files', () => {

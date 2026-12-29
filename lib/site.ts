@@ -1,7 +1,7 @@
 import 'server-only';
 import fs from 'fs';
 import { ACCENT_BAR, ACCENT_DIAGONAL } from './brand';
-import { mediaFilePath } from './image';
+import { mediaFilePath } from './image-src';
 import {
   GITHUB_PLACEHOLDER,
   LINKEDIN_PLACEHOLDER,

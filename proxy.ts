@@ -1,11 +1,12 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { isCanonicalSrc } from '@/lib/image-src';
+import { isCanonicalSrc, isMissing } from '@/lib/image-src';
 
 // Built per request, so the nonce is fresh on every response.
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   if (request.nextUrl.pathname === '/_next/image') {
     const src = request.nextUrl.searchParams.get('url') ?? '';
-    return isCanonicalSrc(src)
+    // Next keeps serving its stored copy after the original is deleted.
+    return isCanonicalSrc(src) && !(await isMissing(src))
       ? NextResponse.next()
       : new NextResponse(null, { status: 404 });
   }

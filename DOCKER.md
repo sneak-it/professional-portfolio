@@ -114,4 +114,5 @@ Compose keeps two named volumes: `images-cache` for Next's optimized images, and
 `media-cache` for the stripped photos they are made from, one per file, replaced when
 the file changes.
 Both are safe to delete; each photo is rebuilt on its next request, one at a time.
-Copies of deleted or renamed photos stay in `media-cache` until you delete it.
+Copies of deleted or renamed photos are no longer served, but stay in both volumes until
+you delete them.

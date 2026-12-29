@@ -4,14 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
-import {
-  coverFit,
-  coverSizes,
-  imageDimensions,
-  isLocalSrc,
-  mediaDir,
-  mediaFilePath,
-} from '../lib/image.ts';
+import { coverFit, coverSizes, imageDimensions } from '../lib/image.ts';
+import { isLocalSrc, mediaDir, mediaFilePath } from '../lib/image-src.ts';
 
 void test('isLocalSrc accepts only same-origin paths', () => {
   for (const src of [

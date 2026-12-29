@@ -1,5 +1,5 @@
 import fs from 'fs';
-import { mediaFilePath } from '@/lib/image';
+import { mediaFilePath } from '@/lib/image-src';
 import { fileVersion, sanitizeCached } from '@/lib/media';
 
 /**
