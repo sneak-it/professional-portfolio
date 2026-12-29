@@ -105,6 +105,33 @@ void test('every id is prefixed and every reference follows it', () => {
   }
 });
 
+void test('one diagram used twice gets separate ids, and an edit shows', () => {
+  for (const id of ['_a_', '_b_']) {
+    const svg = renderDiagram(SOURCES.flowchart, id) ?? '';
+    const used = [...svg.matchAll(/(?:\sid="|url\(#|[\s,]#)(_\w+_)/g)];
+    assert.deepEqual([...new Set(used.map(([, v]) => v))], [id]);
+  }
+  const edited = diagram(SOURCES.flowchart.replace('TrueNAS', 'Backup'));
+  assert.match(edited, /Backup/);
+  assert.doesNotMatch(edited, /TrueNAS/);
+});
+
+void test('a diagram is drawn once, however often its page is viewed', () => {
+  const lines = Array.from(
+    { length: 60 },
+    (_, i) => `N${i >> 1} --> N${i + 1}`,
+  );
+  const source = ['flowchart TD', ...lines].join('\n');
+  const time = () => {
+    const start = performance.now();
+    diagram(source);
+    return performance.now() - start;
+  };
+  const first = time();
+  const again = Math.min(time(), time(), time());
+  assert.ok(again < first / 4, `${first} ms, then ${again} ms`);
+});
+
 /** The custom properties set inline on the <svg> root, by name. */
 const rootVars = (svg: string) =>
   new Map(

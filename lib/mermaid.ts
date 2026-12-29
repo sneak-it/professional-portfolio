@@ -46,18 +46,26 @@ const COLORS = {
   transparent: true,
 };
 
+// Keyed by source, before ids: an edit lands on a new key, and one diagram used
+// twice keeps separate ids. Capped, since a superseded entry is never read again.
+const drawings = new Map<string, string>();
+const DRAWINGS_MAX = 64;
+
 /**
  * The diagram scoped to the figure with id `id`, or null for unsafe output or
  * a source the renderer rejects: an unsupported type or unreadable first line.
  */
 export function renderDiagram(source: string, id: string): string | null {
-  let svg: string;
-  try {
-    // ponytail: no cache; ~70 ms while elkjs warms up, a few ms after. Key one
-    // by source if a page with many diagrams shows up in response times.
-    svg = renderMermaidSVG(source, COLORS);
-  } catch {
-    return null;
+  let svg = drawings.get(source);
+  if (svg === undefined) {
+    try {
+      svg = renderMermaidSVG(source, COLORS);
+    } catch {
+      return null;
+    }
+    // Cleared wholesale: redrawing a full set takes under a second.
+    if (drawings.size >= DRAWINGS_MAX) drawings.clear();
+    drawings.set(source, svg);
   }
   return cleanSvg(svg, id);
 }
