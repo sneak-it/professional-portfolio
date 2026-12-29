@@ -83,6 +83,9 @@ a gallery folder simply will not appear. Convert to JPEG first.
 
 Animated GIFs keep their frames.
 
+Any file name works, including spaces, accents, `#`, `?` and `%`. Only `coverImage` needs
+care, because it is an address: write `#` as `%23`, `?` as `%3F` and `%` as `%25` there.
+
 The extension only decides what the gallery *scans*. Stripping is decided by the file's
 actual contents, so a photo saved with the wrong extension is still rebuilt and served
 with the correct content type rather than handed over as-is.

@@ -49,4 +49,6 @@ That is deliberate. It keeps the image optimizer from acting as a server-side fe
 
 The practical rule: put the file under `media/images/` (or `media/portfolio/` for galleries) and reference it root-relative. Inline images may be SVG, since they render as a plain `<img>`; covers go through `next/image` and must be raster.
 
+Spaces and accents in a file name work as they are in `image` and in `Figure`. In a plain Markdown image, write a space as `%20`. Everywhere, write `#` as `%23`, `?` as `%3F`, and `%` as `%25`, because those three have their own meaning in an address.
+
 Always write meaningful alt text; it is passed straight through to the rendered image.

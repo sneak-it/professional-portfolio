@@ -23,7 +23,10 @@ export function toSlide({
     alt,
     width,
     height,
-    download: { url: src, filename: src.slice(src.lastIndexOf('/') + 1) },
+    download: {
+      url: src,
+      filename: decodeURIComponent(src.slice(src.lastIndexOf('/') + 1)),
+    },
     srcSet: props.srcSet
       ?.split(', ')
       .map((entry) => {

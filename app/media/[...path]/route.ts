@@ -25,7 +25,10 @@ export async function GET(
   // Images never need a query string; one would only bypass the CDN cache.
   if (new URL(request.url).search) return new Response(null, { status: 404 });
   const { path } = await params;
-  const file = mediaFilePath(`/media/${path.join('/')}`);
+  // Next hands the segments over decoded.
+  const file = mediaFilePath(
+    `/media/${path.map(encodeURIComponent).join('/')}`,
+  );
   if (file === null) return new Response(null, { status: 404 });
 
   let stat: fs.Stats;

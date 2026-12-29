@@ -212,7 +212,10 @@ async function checkFile(dir: string, slug: string, schema: Schema) {
   if (typeof src === 'string' && src.trim() !== '') {
     const full = mediaFilePath(src);
     if (full === null) {
-      error(file, `${schema.image} "${src}" is not a site-relative media path`);
+      error(
+        file,
+        `${schema.image} "${src}" is not a site-relative media path (in a file name, write # as %23, ? as %3F, % as %25)`,
+      );
     } else if (!fs.existsSync(full)) {
       error(file, `${schema.image} "${src}" has no file under media/`);
     }

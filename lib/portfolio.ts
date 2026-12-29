@@ -189,6 +189,11 @@ function listGalleryImageFiles(slug: string): string[] {
     .sort(byName);
 }
 
+/** Encoded, since a file name may hold `#`, `?` or `%`. */
+function photoSrc(slug: string, file: string): string {
+  return `/media/portfolio/photography/${slug}/${encodeURIComponent(file)}`;
+}
+
 /**
  * Newest mtime of a gallery's media folder and photos. The folder's moves when
  * a photo is added or removed, even if the copy kept the file's old mtime.
@@ -213,7 +218,7 @@ export function galleryPhotosChanged(slug: string): Date | undefined {
 function galleryCoverSrc(slug: string, coverImage: unknown): string {
   if (typeof coverImage === 'string' && coverImage) return coverImage;
   const first = listGalleryImageFiles(slug)[0];
-  return first ? `/media/portfolio/photography/${slug}/${first}` : '';
+  return first ? photoSrc(slug, first) : '';
 }
 
 /**
@@ -247,7 +252,7 @@ async function scanImages(
         const { width, height } = await imageDimensions(imagePath);
         return {
           id: file,
-          src: `/media/portfolio/photography/${slug}/${file}`,
+          src: photoSrc(slug, file),
           // Filled in by the caller when frontmatter has nothing: a filename is
           // worse than useless read aloud.
           alt: alt[file] ?? '',

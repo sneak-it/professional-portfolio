@@ -29,16 +29,23 @@ export function mediaDir(raw = process.env.MEDIA_DIR): string {
 
 /**
  * Filesystem path backing a `/media/...` URL, or null if it resolves outside
- * `dir`. SITE_AVATAR_URL and the route's `[...path]` both arrive from
- * outside, so the containment check is a real boundary.
+ * `dir` or is not a plain path: `#`, `?` and `%` in a file name must be encoded.
+ * SITE_AVATAR_URL and the route's `[...path]` both arrive from outside, so the
+ * containment check is a real boundary.
  */
 export function mediaFilePath(
   src: unknown,
   dir: string = mediaDir(),
 ): string | null {
   if (!isLocalSrc(src)) return null;
-  if (src !== '/media' && !src.startsWith('/media/')) return null;
-  const full = path.resolve(dir, `.${src.slice('/media'.length)}`);
+  if (!/^\/media(?:\/[^?#]*)?$/.test(src)) return null;
+  let rel: string;
+  try {
+    rel = decodeURIComponent(src.slice('/media'.length));
+  } catch {
+    return null;
+  }
+  const full = path.resolve(dir, `.${rel}`);
   return full === dir || full.startsWith(dir + path.sep) ? full : null;
 }
 
