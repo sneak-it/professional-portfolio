@@ -8,7 +8,7 @@ import {
   useCallback,
 } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { Menu, X } from 'lucide-react';
 import { ThemeToggle } from './ThemeToggle';
 import { navLinks as links } from '@/lib/nav';
@@ -39,6 +39,14 @@ export default function Navbar({ monogram }: { monogram: string }) {
   const [scrolled, setScrolled] = useState(false);
   const [hoveredPath, setHoveredPath] = useState<string | null>(null);
   const pathname = usePathname();
+
+  // Render-phase update: the menu closes in the same paint as the new page.
+  const url = `${pathname}?${useSearchParams().toString()}`;
+  const [menuUrl, setMenuUrl] = useState(url);
+  if (menuUrl !== url) {
+    setMenuUrl(url);
+    setIsOpen(false);
+  }
 
   // Sliding-indicator geometry, measured from the live link elements. The pill
   // and underline translate with a CSS transform.
@@ -114,7 +122,8 @@ export default function Navbar({ monogram }: { monogram: string }) {
   }, []);
 
   // A show/hide panel, not a modal: Tab flows from the button through the
-  // links. Escape closes it and puts focus back on the button.
+  // links. Escape closes it and puts focus back on the button; a jump to a
+  // section closes it too, since it would cover the heading.
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!isOpen) return;
@@ -123,9 +132,14 @@ export default function Navbar({ monogram }: { monogram: string }) {
       setIsOpen(false);
       menuButtonRef.current?.focus();
     };
+    const onHashChange = () => {
+      setIsOpen(false);
+    };
     window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('hashchange', onHashChange);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('hashchange', onHashChange);
     };
   }, [isOpen]);
 
@@ -142,6 +156,9 @@ export default function Navbar({ monogram }: { monogram: string }) {
           <Link
             prefetch={false}
             href="/"
+            onClick={() => {
+              setIsOpen(false);
+            }}
             className="text-xl font-mono font-bold tracking-tight uppercase"
           >
             {monogram}
