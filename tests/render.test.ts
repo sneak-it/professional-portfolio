@@ -219,3 +219,13 @@ void test('a draft preview asks search engines to skip it', async () => {
     );
   }
 });
+
+void test('a body in use stays compiled when many others are read', async () => {
+  const read = (n: number) =>
+    CachedMDX({ source: `Body ${n}`, file: 'blog/many.mdx' });
+  const popular = await read(0);
+  for (let n = 1; n <= 200; n++) {
+    await read(n);
+    assert.equal(await read(0), popular, `recompiled after ${n} others`);
+  }
+});

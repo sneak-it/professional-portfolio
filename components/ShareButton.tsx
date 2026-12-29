@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Share2, Check } from 'lucide-react';
 
 export default function ShareButton({ title }: { title: string }) {
-  const [copied, setCopied] = useState(false);
+  const [status, setStatus] = useState<'copied' | 'failed'>();
 
   const handleShare = async () => {
     const url = window.location.href;
@@ -25,23 +25,25 @@ export default function ShareButton({ title }: { title: string }) {
     }
     try {
       await navigator.clipboard.writeText(url);
-      setCopied(true);
-      setTimeout(() => {
-        setCopied(false);
-      }, 2000);
+      setStatus('copied');
     } catch {
-      // Clipboard unavailable — nothing more we can do gracefully.
+      // No clipboard outside a secure context, or permission denied.
+      setStatus('failed');
     }
+    setTimeout(() => {
+      setStatus(undefined);
+    }, 2000);
   };
 
   return (
     <div className="flex items-center gap-2">
       <span aria-live="polite" className="sr-only">
-        {copied ? 'Link copied to clipboard' : ''}
+        {status === 'copied' && 'Link copied to clipboard'}
+        {status === 'failed' && 'Could not copy the link'}
       </span>
-      {copied && (
+      {status && (
         <span className="text-sm text-gray-500" aria-hidden="true">
-          Copied
+          {status === 'copied' ? 'Copied' : 'Could not copy'}
         </span>
       )}
       <button
@@ -50,7 +52,7 @@ export default function ShareButton({ title }: { title: string }) {
         aria-label="Share this post"
         className="w-10 h-10 rounded-full bg-gray-100 dark:bg-white/10 flex items-center justify-center hover:bg-accent-text hover:text-white dark:hover:text-gray-950 transition-colors"
       >
-        {copied ? <Check size={18} /> : <Share2 size={18} />}
+        {status === 'copied' ? <Check size={18} /> : <Share2 size={18} />}
       </button>
     </div>
   );

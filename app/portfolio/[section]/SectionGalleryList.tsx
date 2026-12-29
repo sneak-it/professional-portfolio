@@ -35,7 +35,7 @@ export default function SectionGalleryList({
             <div
               key={gallery.slug}
               className="enter-up"
-              style={{ animationDelay: `${index * 100}ms` }}
+              style={{ animationDelay: `${Math.min(index * 100, 600)}ms` }}
             >
               <CoverCard
                 href={`/portfolio/photography/${gallery.slug}`}

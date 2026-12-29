@@ -123,7 +123,7 @@ export default function AboutClient({
             {skills.map((skillGroup, index) => (
               <div
                 key={skillGroup.name}
-                style={{ animationDelay: `${index * 100}ms` }}
+                style={{ animationDelay: `${Math.min(index * 100, 600)}ms` }}
                 onPointerMove={moveSpotlight}
                 className="enter-up surface p-6 spotlight relative group"
               >
@@ -171,7 +171,7 @@ export default function AboutClient({
             {interests.map((interest, index) => (
               <div
                 key={interest.name}
-                style={{ animationDelay: `${index * 100}ms` }}
+                style={{ animationDelay: `${Math.min(index * 100, 600)}ms` }}
                 onPointerMove={moveSpotlight}
                 className="enter-up surface p-6 spotlight relative group"
               >

@@ -225,3 +225,17 @@ void test('activeHeading is -1 with no headings', () => {
   assert.equal(activeHeading([], 104, false), -1);
   assert.equal(activeHeading([], 104, true), -1);
 });
+
+void test('every heading gets an id that nothing else on the page has', () => {
+  const ids = (source: string) => headings(source).map((h) => h.id);
+  assert.deepEqual(ids('## 日本語\n\n## 🎉\n\n## Section\n'), [
+    'section',
+    'section-1',
+    'section-2',
+  ]);
+  // The skip link's target, the phone menu, and the footnotes' own heading.
+  assert.deepEqual(
+    ids('## Main Content\n\n## Mobile menu\n\n## Footnote label\n'),
+    ['main-content-1', 'mobile-menu-1', 'footnote-label-1'],
+  );
+});

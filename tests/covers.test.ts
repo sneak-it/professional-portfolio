@@ -220,3 +220,30 @@ void test('check:content reports a cover that cannot be drawn', () => {
   }
   assert.match(stderr, /^4 error\(s\):$/m);
 });
+
+void test('no card waits more than 0.6 s to appear', async () => {
+  fs.rmSync(path.join(root, 'content'), { recursive: true, force: true });
+  const names = Array.from({ length: 20 }, (_, i) => `n${i}`);
+  const entries = names.map((name) => `  - { name: ${name}, items: [a] }`);
+  write(
+    'content/about.mdx',
+    `---\nskills:\n${entries.join('\n')}\ninterests:\n${entries.join('\n')}\n---\n`,
+  );
+  for (const dir of ['blog', 'portfolio/open-source', 'portfolio/photography'])
+    for (const name of names)
+      write(`content/${dir}/${name}.mdx`, `---\n${META}---\n`);
+
+  for (const [page, params, cards] of [
+    ['about/page', {}, 40],
+    ['blog/page', {}, 20],
+    ['portfolio/[section]/page', { section: 'open-source' }, 20],
+    ['portfolio/[section]/page', { section: 'photography' }, 20],
+  ] as const) {
+    const out = await html(page, params);
+    const waits = [...out.matchAll(/animation-delay:(\d+)ms/g)].map((m) =>
+      Number(m[1]),
+    );
+    assert.ok(waits.length >= cards, `${page} has ${waits.length} cards`);
+    assert.ok(Math.max(...waits) <= 600, `${page} waits ${Math.max(...waits)}`);
+  }
+});

@@ -108,7 +108,7 @@ export default function BlogList({
         {posts.map((post, index) => (
           <article
             key={post.slug}
-            style={{ animationDelay: `${index * 100}ms` }}
+            style={{ animationDelay: `${Math.min(index * 100, 600)}ms` }}
             className="enter-up group relative flex flex-col md:flex-row gap-8 items-start md:items-center card-surface p-6 hover:border-accent/50 transition-colors"
           >
             <div className="w-full md:w-2/5 shrink-0">

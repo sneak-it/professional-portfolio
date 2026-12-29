@@ -33,7 +33,7 @@ services:
       - "127.0.0.1:3000:3000"
 ```
 
-For a quick local look without a proxy, use the `docker run -p 3000:3000` command under
+For a quick local look without a proxy, use the `docker run` command under
 [Building manually](#building-manually).
 
 ## Image
@@ -65,7 +65,7 @@ defaults until you copy it in the same way.
 
 ```bash
 docker build -t portfolio-app .
-docker run -p 3000:3000 \
+docker run -p 127.0.0.1:3000:3000 \
   -e SITE_URL=https://your-domain \
   -v "$(pwd)/content:/app/content:ro" \
   -v "$(pwd)/media:/app/media:ro" \
@@ -85,10 +85,11 @@ layer.
 Everything in `.env.example` is read at process start, so `env_file` or `-e` is enough.
 Two things are not, because Next serializes them into the build output:
 
-- **Response headers, including the CSP** (`next.config.ts` `headers()`, baked into `.next/routes-manifest.json`).
+- **Response headers** (`next.config.ts` `headers()`, baked into `.next/routes-manifest.json`).
 - **Optimizable image paths** (`images.localPatterns`, baked into `.next/required-server-files.json`).
 
 Changing either requires a rebuild, using a build `ARG` if the value varies per deployment.
+So does changing the CSP, which `proxy.ts` sends with a new nonce on every request.
 
 This matters for `SITE_AVATAR_URL`. Images are same-origin only (no
 `images.remotePatterns`, and the CSP sets `img-src 'self'`), so a remote URL will not

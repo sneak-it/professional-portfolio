@@ -119,6 +119,16 @@ void test('a file whose name cannot be an address is left out and named', (t) =>
   }
 });
 
+void test('check:content fails when there is no content folder', () => {
+  const { status, stderr } = spawnSync(
+    process.execPath,
+    ['scripts/check-content.ts'],
+    { encoding: 'utf8', env: { ...process.env, CONTENT_DIR: '/no/such' } },
+  );
+  assert.equal(status, 1);
+  assert.match(stderr, /1 error\(s\):\n {2}\/no\/such: ENOENT/);
+});
+
 // The parse is cached per (path, mtime), and content/ is a bind mount that
 // changes under a running container.
 void test('readMdxFile re-reads a file after it changes', () => {

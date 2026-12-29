@@ -411,6 +411,13 @@ function reportTagVocabulary() {
   }
 }
 
+// Absent folders inside it are fine; without the folder nothing was checked.
+try {
+  fs.readdirSync(contentDir());
+} catch (e) {
+  error(contentDir(), (e as Error).message);
+}
+
 const blogDir = contentDir('blog');
 for (const slug of listMdxSlugs(blogDir)) await checkFile(blogDir, slug, BLOG);
 

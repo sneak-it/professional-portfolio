@@ -24,14 +24,18 @@ export function slugify(text: string): string {
     .replace(/^-+|-+$/g, '');
 }
 
+/** Ids a post's page already has: layout, navbar, background, and footnotes. */
+const PAGE_IDS = ['main-content', 'mobile-menu', 'bg-grain', 'footnote-label'];
+
 /**
  * `slugify` for one document's headings: a repeat takes the first free `-1`,
- * `-2` suffix, as on GitHub.
+ * `-2` suffix, as on GitHub. Another script or an emoji is `section`, and
+ * punctuation alone is `''`.
  */
 export function slugger(): (text: string) => string {
-  const taken = new Set<string>();
+  const taken = new Set(PAGE_IDS);
   return (text) => {
-    const base = slugify(text);
+    const base = slugify(text) || (/[^\s\p{P}]/u.test(text) ? 'section' : '');
     if (base === '') return '';
     let id = base;
     for (let n = 1; taken.has(id); n++) id = `${base}-${n}`;

@@ -40,7 +40,7 @@ optional, a missing or misplaced `.env` is not an error: the container logs
 
 | Variable | Purpose | Default |
 | --- | --- | --- |
-| `SITE_URL` | Canonical origin for Open Graph cards, sitemap, robots.txt, and JSON-LD. Absolute `http(s)` URL, no trailing slash. | `http://localhost:3000` |
+| `SITE_URL` | Canonical origin for Open Graph cards, sitemap, robots.txt, and JSON-LD. Scheme and host only, such as `https://example.com`; anything after the host is dropped. | `http://localhost:3000` |
 | `SITE_NAME` | Site identity, used wherever a name is shown. | `Your Name` |
 | `SITE_TITLE` | Browser and Open Graph title. | `SITE_NAME` |
 | `SITE_DESCRIPTION` | Meta description. | `Personal portfolio and blog: projects, writing, and photography.` |

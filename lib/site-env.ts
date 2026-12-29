@@ -16,9 +16,9 @@ function isHttpUrl(value: string): boolean {
 }
 
 /**
- * Absolute http(s) origin, scheme required, no trailing slash. A malformed
- * value warns and falls back: app/layout.tsx calls `new URL()` on this at
- * module load.
+ * The http(s) origin of `SITE_URL`, scheme required. Anything after the host is
+ * dropped, since paths are appended to this. Warnings leave the value out: it
+ * may hold a password.
  */
 export function siteUrl(raw = process.env.SITE_URL): string {
   const trimmed = raw?.trim();
@@ -29,10 +29,18 @@ export function siteUrl(raw = process.env.SITE_URL): string {
     return DEFAULT_URL;
   }
 
-  if (isHttpUrl(trimmed)) return trimmed.replace(/\/$/, '');
+  const url = URL.parse(trimmed);
+  if (url && isHttpUrl(trimmed)) {
+    if (url.href !== `${url.origin}/`) {
+      console.warn(
+        `[site] SITE_URL should be a scheme and host only; using ${url.origin}.`,
+      );
+    }
+    return url.origin;
+  }
 
   console.warn(
-    `[site] SITE_URL "${trimmed}" is not an absolute http(s) URL; using ${DEFAULT_URL}.`,
+    `[site] SITE_URL is not an absolute http(s) URL; using ${DEFAULT_URL}.`,
   );
   return DEFAULT_URL;
 }

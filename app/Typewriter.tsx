@@ -92,7 +92,7 @@ export default function Typewriter({
       >
         <span className="invisible col-start-1 row-start-1">{word}</span>
         <span className="col-start-1 row-start-1">
-          {text}
+          {tier === 'none' ? word : text}
           <Cursor />
         </span>
       </span>

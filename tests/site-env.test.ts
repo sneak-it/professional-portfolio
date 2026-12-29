@@ -14,6 +14,11 @@ import {
 
 const DEFAULT_URL = 'http://localhost:3000';
 
+// Passing undefined reads the variable, which a developer may have set.
+for (const name of Object.keys(process.env)) {
+  if (name.startsWith('SITE_')) Reflect.deleteProperty(process.env, name);
+}
+
 void test('siteUrl accepts absolute http(s) origins and strips the trailing slash', () => {
   assert.equal(siteUrl('https://example.com'), 'https://example.com');
   assert.equal(siteUrl('https://example.com/'), 'https://example.com');
@@ -26,6 +31,28 @@ void test('siteUrl rejects scheme-less and non-http(s) values', () => {
   assert.equal(siteUrl('javascript:alert(1)'), DEFAULT_URL);
   assert.equal(siteUrl('mailto:a@b.c'), DEFAULT_URL);
   assert.equal(siteUrl('://'), DEFAULT_URL);
+});
+
+// Paths are appended to it. A password must not reach the log either.
+void test('siteUrl keeps only the origin and never prints the rest', (t) => {
+  const { mock } = t.mock.method(console, 'warn', () => undefined);
+  for (const url of [
+    'https://example.com?utm=1',
+    'https://example.com/blog',
+    'https://example.com//',
+    'https://example.com/#top',
+    'https://me:hunter2@example.com',
+  ]) {
+    assert.equal(siteUrl(url), 'https://example.com', url);
+  }
+  assert.equal(siteUrl('me:hunter2@example.com'), DEFAULT_URL);
+  assert.equal(mock.callCount(), 6);
+  for (const call of mock.calls) {
+    assert.doesNotMatch(String(call.arguments[0]), /hunter2|utm|blog/);
+  }
+
+  assert.equal(siteUrl('http://192.168.1.5:8080'), 'http://192.168.1.5:8080');
+  assert.equal(mock.callCount(), 6, 'a plain origin is not warned about');
 });
 
 void test('siteUrl falls back for unset and blank values', () => {

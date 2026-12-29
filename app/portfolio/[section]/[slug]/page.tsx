@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { cache } from 'react';
 import Container from '@/components/Container';
 import BackButton from '@/components/BackButton';
 import GalleryView from '@/components/GalleryView';
@@ -20,6 +21,9 @@ import ProjectDetailClient from './ProjectDetailClient';
 // content/ dir are served immediately, and so the runtime site config applies.
 export const dynamic = 'force-dynamic';
 
+// Metadata and page share one scan of the photo folder.
+const loadGallery = cache(getPhotographyGallery);
+
 async function loadProject(section: SectionSlug, slug: string) {
   const project = getProjectItem(section, slug);
   if (!project) return null;
@@ -37,7 +41,7 @@ export async function generateMetadata({
 
   const item =
     config.type === 'gallery'
-      ? await getPhotographyGallery(slug)
+      ? await loadGallery(slug)
       : await loadProject(config.slug, slug);
   if (!item) return {};
 
@@ -73,7 +77,7 @@ export default async function PortfolioItemPage({
 
   // Photography: scrollable gallery + lightbox.
   if (config.type === 'gallery') {
-    const gallery = await getPhotographyGallery(slug);
+    const gallery = await loadGallery(slug);
     if (!gallery) notFound();
 
     const path = `/portfolio/${config.slug}/${gallery.slug}`;

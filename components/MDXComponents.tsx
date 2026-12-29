@@ -379,7 +379,12 @@ export async function CachedMDX({
 }) {
   const key = `${file}\n${field}\n${source}`;
   const cached = compileCache.get(key);
-  if (cached) return cached;
+  if (cached) {
+    // Moved to the end, so the first entry is the least recently used.
+    compileCache.delete(key);
+    compileCache.set(key, cached);
+    return cached;
+  }
 
   let content: ReactElement;
   try {
@@ -392,8 +397,10 @@ export async function CachedMDX({
     content = <p>This text could not be displayed.</p>;
   }
 
-  // Cleared wholesale: refilling this content tree costs a few ms.
-  if (compileCache.size >= COMPILE_CACHE_MAX) compileCache.clear();
+  if (compileCache.size >= COMPILE_CACHE_MAX) {
+    const oldest = compileCache.keys().next().value;
+    if (oldest !== undefined) compileCache.delete(oldest);
+  }
   compileCache.set(key, content);
   return content;
 }

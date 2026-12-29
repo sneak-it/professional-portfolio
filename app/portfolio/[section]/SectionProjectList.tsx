@@ -49,7 +49,7 @@ export default async function SectionProjectList({
             return (
               <div
                 key={project.slug}
-                style={{ animationDelay: `${index * 50}ms` }}
+                style={{ animationDelay: `${Math.min(index * 50, 600)}ms` }}
                 className="enter-up group flex flex-col card-surface overflow-hidden hover:border-accent/50 transition-colors"
               >
                 {/* Same target as the title link below: one Tab stop per card. */}
