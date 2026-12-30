@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test, { after } from 'node:test';
 import {
+  getRewrittenUrl,
   unstable_doesMiddlewareMatch,
   unstable_getResponseFromNextConfig,
 } from 'next/experimental/testing/server.js';
@@ -36,10 +37,19 @@ void test('a page gets a policy whose nonce is new on every response', async () 
       headers.get('x-middleware-request-content-security-policy'),
       policy,
     );
-    for (const rule of ["default-src 'self'", "frame-ancestors 'none'"]) {
-      assert.ok(policy.includes(rule), rule);
-    }
-    assert.doesNotMatch(policy, /script-src[^;]*'unsafe-/);
+    assert.deepEqual(policy.split('; '), [
+      "default-src 'self'",
+      `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`,
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self'",
+      "font-src 'self'",
+      "connect-src 'self'",
+      "frame-src 'none'",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+      "frame-ancestors 'none'",
+    ]);
     return nonce;
   });
   assert.equal(new Set(nonces).size, nonces.length);
@@ -137,4 +147,21 @@ void test('every address carries the fixed security headers', async () => {
 void test('request bodies are not held in memory', () => {
   // Next's default is 10 MB each, for every request the proxy runs on.
   assert.equal(nextConfig.experimental?.proxyClientMaxBodySize, '1kb');
+});
+
+void test('icon addresses lead to the brand images, which may be cached', async () => {
+  for (const [url, to] of [
+    ['/favicon.ico', '/brand/icon'],
+    ['/apple-touch-icon.png', '/brand/apple-icon'],
+  ] as const) {
+    const response = await unstable_getResponseFromNextConfig({
+      url,
+      nextConfig,
+    });
+    assert.equal(
+      new URL(getRewrittenUrl(response) ?? '', 'http://n').pathname,
+      to,
+    );
+    assert.match(response.headers.get('cache-control') ?? '', /s-maxage=86400/);
+  }
 });

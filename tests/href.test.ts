@@ -76,8 +76,7 @@ void test('isSafeHref treats a percent-encoded scheme as a relative path', () =>
   );
 });
 
-// Protocol-relative inherits https and is allowed. SafeLink's `isExternal` is
-// `^https?://`, so no target="_blank", but rel is applied unconditionally.
+// Protocol-relative inherits https. SafeLink treats it as another site.
 void test('isSafeHref allows protocol-relative hrefs', () => {
   assert.equal(isSafeHref('//example.com/x'), true);
 });

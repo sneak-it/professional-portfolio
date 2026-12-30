@@ -215,3 +215,32 @@ void test('the sample content has no errors', () => {
   );
   assert.equal(status, 0, stderr);
 });
+
+void test('missing fields, odd dates and tags spelled two ways are named', () => {
+  assert.deepEqual(
+    check('fields', {
+      'blog/a':
+        "---\ntitle: ''\ndate: soon\nupdated: 5\ntags: [Next.js, AI, '!!']\n---\n",
+      'blog/b': '---\ntitle: T\ntags: [NextJS, ai, 5]\n---\n',
+      'blog/c': "---\ntitle: T\ndate: '2024-01-01'\ntags: AI\n---\n",
+      'portfolio/open-source/p': '---\ntitle: T\n---\n',
+      portfolio:
+        '---\nsections:\n  photos: { name: x }\n  photography: x\n  open-source: { nmae: x }\n---\n',
+    }).sort(),
+    [
+      'blog/a.mdx: date "soon" is not a parseable date',
+      'blog/a.mdx: missing or empty required field "title"',
+      'blog/a.mdx: tag "!!" has no slug-able characters',
+      'blog/a.mdx: updated must be a quoted string, got number',
+      'blog/b.mdx: missing or empty required field "date"',
+      'blog/b.mdx: tags contains a non-string entry',
+      'blog/c.mdx: tags must be a list, got string',
+      'portfolio.mdx: sections.photography must be nested keys',
+      'portfolio.mdx: unknown key "nmae" in sections.open-source',
+      'portfolio.mdx: unknown section "photos"',
+      'portfolio/open-source/p.mdx: missing or empty required field "description"',
+      'tags: "ai" is spelled 2 ways: "AI" (1), "ai" (1)',
+      'tags: "next-js" and "nextjs" both reduce to "nextjs" \u2014 pick one spelling',
+    ],
+  );
+});

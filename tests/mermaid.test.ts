@@ -3,14 +3,12 @@ import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { compileMDX } from 'next-mdx-remote/rsc';
-import remarkGfm from 'remark-gfm';
-import { hardenRawHtml } from '../lib/harden.ts';
-import { rehypeHighlight } from '../lib/highlight.ts';
-import { cleanSvg, remarkMermaid, renderDiagram } from '../lib/mermaid.ts';
+import { mdxPlugins } from '../lib/mdx-plugins.ts';
+import { cleanSvg, renderDiagram } from '../lib/mermaid.ts';
 
 const ID = '_S_1_';
 
-// Same plugin order as components/MDXComponents.tsx, with a stub Mermaid.
+// A post's own plugins, with a stub Mermaid.
 async function render(source: string) {
   const { content } = await compileMDX({
     source,
@@ -19,10 +17,7 @@ async function render(source: string) {
         createElement('figure', { 'data-chart': chart }),
     },
     options: {
-      mdxOptions: {
-        remarkPlugins: [remarkGfm, remarkMermaid, hardenRawHtml],
-        rehypePlugins: [rehypeHighlight],
-      },
+      mdxOptions: mdxPlugins(false),
     },
   });
   return renderToStaticMarkup(content);

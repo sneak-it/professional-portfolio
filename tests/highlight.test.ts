@@ -2,21 +2,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { compileMDX } from 'next-mdx-remote/rsc';
-import remarkGfm from 'remark-gfm';
-import { hardenRawHtml } from '../lib/harden.ts';
-import { rehypeHighlight } from '../lib/highlight.ts';
-import { remarkMermaid } from '../lib/mermaid.ts';
+import { mdxPlugins } from '../lib/mdx-plugins.ts';
 
-// Same plugins as components/MDXComponents.tsx.
+// A post's own plugins.
 async function render(source: string) {
   const { content } = await compileMDX({
     source,
     components: { Mermaid: () => null },
     options: {
-      mdxOptions: {
-        remarkPlugins: [remarkGfm, remarkMermaid, hardenRawHtml],
-        rehypePlugins: [rehypeHighlight],
-      },
+      mdxOptions: mdxPlugins(false),
     },
   });
   return renderToStaticMarkup(content);

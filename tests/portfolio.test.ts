@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test, { after, beforeEach } from 'node:test';
+import sharp from 'sharp';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'portfolio-'));
 after(() => {
@@ -173,4 +174,59 @@ void test('a project button needs a link that is safe to follow', () => {
     assert.equal(item.github, undefined, link);
     assert.equal(item.linkLabel, undefined, link);
   }
+});
+
+void test('projects and galleries are listed newest first', () => {
+  const dates = { a: '2024-01-02', b: '2024-01-03', c: '2024-01-01' };
+  for (const section of ['open-source', 'photography']) {
+    const dir = path.join(root, 'portfolio', section);
+    fs.mkdirSync(dir, { recursive: true });
+    for (const [slug, date] of Object.entries(dates)) {
+      fs.writeFileSync(
+        path.join(dir, `${slug}.mdx`),
+        `---\ntitle: T\ndate: '${date}'\n---\n`,
+      );
+    }
+  }
+  for (const items of [
+    getProjectItems('open-source'),
+    getPhotographyGalleries(),
+  ]) {
+    assert.deepEqual(
+      items.map((item) => item.slug),
+      ['b', 'a', 'c'],
+    );
+  }
+});
+
+void test('gallery photos are in order, described, and less any that is damaged', async (t) => {
+  const logged = t.mock.method(console, 'error', () => undefined);
+  const entries = path.join(root, 'portfolio/photography');
+  const photos = path.join(root, 'media/portfolio/photography/walk');
+  fs.mkdirSync(entries, { recursive: true });
+  fs.mkdirSync(photos, { recursive: true });
+  fs.writeFileSync(
+    path.join(entries, 'walk.mdx'),
+    '---\ntitle: Walk\nalt:\n  IMG_2.jpg: Fog\n  IMG_3.jpg: 5\n---\n',
+  );
+  const photo = await sharp({
+    create: { width: 9, height: 6, channels: 3, background: '#c33' },
+  })
+    .jpeg()
+    .toBuffer();
+  for (const n of [10, 2, 3]) {
+    fs.writeFileSync(path.join(photos, `IMG_${n}.jpg`), photo);
+  }
+  fs.writeFileSync(path.join(photos, 'IMG_1.jpg'), 'not a photo');
+
+  const images = (await getPhotographyGallery('walk'))?.images ?? [];
+  assert.deepEqual(
+    images.map(({ id, alt }) => [id, alt]),
+    [
+      ['IMG_2.jpg', 'Fog'],
+      ['IMG_3.jpg', 'Walk, photo 2 of 3'],
+      ['IMG_10.jpg', 'Walk, photo 3 of 3'],
+    ],
+  );
+  assert.equal(logged.mock.callCount(), 1);
 });

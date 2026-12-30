@@ -26,9 +26,12 @@ async function metadata(body: Buffer) {
 }
 
 void test('sanitize drops every metadata block', async () => {
+  const xmp =
+    '<x:xmpmeta xmlns:x="adobe:ns:meta/"><r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><r:Description r:about="private"/></r:RDF></x:xmpmeta>';
   const original = await sharp({
     create: { width: 600, height: 400, channels: 3, background: '#c33' },
   })
+    .withXmp(xmp)
     .withExifMerge({
       IFD0: { Artist: 'admin', Model: 'iPhone', Copyright: 'private' },
       IFD3: { GPSLatitudeRef: 'N', GPSLongitudeRef: 'W' },
@@ -37,7 +40,8 @@ void test('sanitize drops every metadata block', async () => {
     .toBuffer();
 
   // Guard the fixture: stripping nothing must not pass.
-  assert.equal((await metadata(original)).hasMetadata, true);
+  const before = await sharp(original).metadata();
+  assert.ok(before.exif && before.xmp);
 
   const { body, contentType } = await sanitize(scratch('exif.jpg', original));
   assert.equal(contentType, 'image/jpeg');
@@ -237,7 +241,7 @@ void test('no committed image carries metadata into git history', async (t) => {
     const meta = await sharp(file)
       .metadata()
       .catch(() => null);
-    if (meta === null) continue; // not a raster sharp can read (SVG included)
+    if (meta === null) continue; // not an image
     assert.equal(
       Boolean(meta.exif || meta.xmp || meta.iptc),
       false,

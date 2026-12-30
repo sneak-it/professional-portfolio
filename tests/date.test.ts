@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { toFullDate } from '../lib/date.ts';
+
+// Read when lib/date.ts loads, so it is set before the import.
+process.env.TZ = 'America/New_York';
+const { formatDate, toFullDate } = await import('../lib/date.ts');
+
+void test('a date prints as written, west of UTC too', () => {
+  assert.equal(formatDate('2026-06-20'), 'June 20, 2026');
+  assert.equal(formatDate('soon'), 'soon');
+});
 
 void test('toFullDate keeps full dates and drops partial ones', () => {
   assert.equal(

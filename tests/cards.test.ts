@@ -3,12 +3,9 @@ import test from 'node:test';
 import { createElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { compileMDX } from 'next-mdx-remote/rsc';
-import remarkGfm from 'remark-gfm';
-import { remarkCardWrap } from '../lib/cards.ts';
-import { hardenRawHtml } from '../lib/harden.ts';
-import { remarkMermaid } from '../lib/mermaid.ts';
+import { mdxPlugins } from '../lib/mdx-plugins.ts';
 
-// Project-page plugin order from components/MDXComponents.tsx, with stub cards.
+// A project page's own plugins, with stub cards.
 async function render(source: string) {
   const { content } = await compileMDX({
     source,
@@ -23,14 +20,7 @@ async function render(source: string) {
         createElement('figure', { 'data-src': src }),
     },
     options: {
-      mdxOptions: {
-        remarkPlugins: [
-          remarkGfm,
-          remarkMermaid,
-          hardenRawHtml,
-          remarkCardWrap,
-        ],
-      },
+      mdxOptions: mdxPlugins(true),
     },
   });
   return renderToStaticMarkup(content).replace(/\n/g, '');
@@ -39,7 +29,7 @@ async function render(source: string) {
 void test('a body with no cards is one untitled card', async () => {
   assert.equal(
     await render('Para\n\n## Heading\n\n- item\n'),
-    '<section><p>Para</p><h2>Heading</h2><ul><li>item</li></ul></section>',
+    '<section><p>Para</p><h2 id="heading">Heading</h2><ul><li>item</li></ul></section>',
   );
 });
 
