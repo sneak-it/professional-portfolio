@@ -111,7 +111,7 @@ from its pixels before sending it. Concretely, a photo off a phone:
 | --- | --- | --- |
 | EXIF (GPS, camera, serial, timestamps) | present | gone |
 | XMP and IPTC blocks | present | gone |
-| Colour profile (ICC) | present | kept |
+| Color profile (ICC) | present | removed, converted to sRGB |
 | Orientation | an EXIF flag | applied to the pixels |
 | Long edge | 6000px | at most 3840px |
 

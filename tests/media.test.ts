@@ -96,6 +96,29 @@ void test('sanitize keeps animated frames instead of flattening them', async () 
   assert.equal(Boolean(after.exif || after.xmp || after.iptc), false);
 });
 
+void test('sanitize converts to sRGB and drops the color profile', async () => {
+  const solid = (...rgb: number[]) =>
+    Buffer.alloc(40 * 40 * 3, Buffer.from(rgb));
+  const frames = Buffer.concat([solid(200, 60, 60), solid(60, 200, 60)]);
+  const wide = () =>
+    sharp(frames, {
+      raw: { width: 40, height: 80, channels: 3, pageHeight: 40 },
+    }).withIccProfile('p3');
+
+  for (const [name, original] of [
+    ['p3.jpg', await wide().jpeg({ quality: 100 }).toBuffer()],
+    ['p3-16bit.png', await wide().toColourspace('rgb16').png().toBuffer()],
+    ['p3-animated.webp', await wide().webp({ lossless: true }).toBuffer()],
+  ] as const) {
+    assert.ok((await sharp(original).metadata()).icc, `${name} has a profile`);
+    const { body } = await sanitize(scratch(name, original));
+    assert.equal(Boolean((await sharp(body).metadata()).icc), false, name);
+    // Dropped without converting, red would come out near 184.
+    const red = (await sharp(body).raw().toBuffer()).readUInt8(0);
+    assert.ok(Math.abs(red - 200) < 6, `${name}: red is ${red}`);
+  }
+});
+
 void test('sanitize cleans an SVG, whatever its file is called', async () => {
   const svg = (inner: string) =>
     `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">${inner}<rect width="10" height="10"/></svg>`;

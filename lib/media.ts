@@ -58,7 +58,7 @@ const slot = limiter(1);
 sharp.concurrency(1);
 
 /**
- * Keeps only the colour profile. Rotates first: orientation lives in the EXIF
+ * Keeps only the pixels, as sRGB. Rotates first: orientation lives in the EXIF
  * being dropped, so portraits would serve sideways without it. Throws on what
  * sharp can't decode; only an SVG that cannot be cleaned falls back to its bytes.
  */
@@ -85,7 +85,7 @@ const CACHE_DIR = path.join(
 );
 
 // Bump when rebuild() output changes, so stored copies and ETags turn over.
-const PIPELINE = 2;
+const PIPELINE = 3;
 
 /**
  * Changes with the file or `PIPELINE`: names both the ETag and the stored copy.
@@ -180,9 +180,10 @@ async function rebuild(file: string): Promise<Sanitized> {
   if (!animated) transformer = transformer.rotate();
 
   const body = await encode(
-    transformer
-      .keepIccProfile()
-      .resize(MAX_EDGE, MAX_EDGE, { fit: 'inside', withoutEnlargement: true }),
+    transformer.resize(MAX_EDGE, MAX_EDGE, {
+      fit: 'inside',
+      withoutEnlargement: true,
+    }),
   ).toBuffer();
 
   return { body, contentType, version };
