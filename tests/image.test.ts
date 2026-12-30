@@ -6,6 +6,7 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { coverFit, coverSizes, photoDimensions } from '../lib/image.ts';
 import { isLocalSrc, mediaDir, mediaFilePath } from '../lib/image-src.ts';
+import { sanitize } from '../lib/media.ts';
 
 // Passing undefined reads the variable, which a developer may have set.
 delete process.env.MEDIA_DIR;
@@ -24,6 +25,11 @@ void test('isLocalSrc accepts only same-origin paths', () => {
     'https://evil.example/x.png',
     'http://evil.example/x.png',
     '//evil.example/x.png', // protocol-relative
+    // Browsers read these as the line above.
+    '/\\evil.example/x.png',
+    '/\t/evil.example/x.png',
+    '/\n\\evil.example/x.png',
+    '//',
     'data:image/svg+xml;base64,PHN2Zy8+',
     'javascript:alert(1)',
     'media/images/x.png', // relative, resolves off the current route
@@ -120,6 +126,36 @@ void test('photoDimensions reports the served size: turned, long edge capped', a
     width: 600,
     height: 400,
   });
+});
+
+void test('an image of several frames is measured as it is sent', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frames-test-'));
+  t.after(() => {
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  // Two different frames of 60x40, marked as lying on their side.
+  const pixels = Buffer.alloc(60 * 80 * 3).map((_, i) => (i * i) % 251);
+  const frames = sharp(pixels, {
+    raw: { width: 60, height: 80, channels: 3, pageHeight: 40 },
+  }).withMetadata({ orientation: 6 });
+  for (const [name, image, width, height, pages] of [
+    // Its frames stay, and cannot be turned.
+    ['moving.webp', frames.clone().webp(), 60, 40, 2],
+    ['moving.gif', frames.clone().gif(), 60, 40, 2],
+    // Pages of a document: the first is sent, as a JPEG.
+    ['pages.tiff', frames.clone().tiff(), 40, 60, undefined],
+  ] as const) {
+    const file = path.join(dir, name);
+    await image.toFile(file);
+    assert.equal((await sharp(file).metadata()).pages, 2, name);
+    const sent = await sharp((await sanitize(file)).body).metadata();
+    assert.deepEqual(
+      [sent.width, sent.height, sent.pages],
+      [width, height, pages],
+      name,
+    );
+    assert.deepEqual(await photoDimensions(file), { width, height }, name);
+  }
 });
 
 void test('coverSizes widens each slot by how far the photo overflows its box', async (t) => {

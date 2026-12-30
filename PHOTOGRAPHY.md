@@ -108,7 +108,7 @@ Anything else in the folder is skipped, including **`.heic`**, which is what iPh
 produce by default unless "Most Compatible" is set in Camera settings. A HEIC dropped into
 a gallery folder simply will not appear. Convert to JPEG first.
 
-Animated GIFs keep their frames.
+Animated GIF and WebP files keep their frames.
 
 Any file name works, including spaces, accents, `#`, `?` and `%`. Only `coverImage` needs
 care, because it is an address: write `#` as `%23`, `?` as `%3F` and `%` as `%25` there.
@@ -156,7 +156,8 @@ moving to another host.
 Two consequences worth knowing:
 
 - **Orientation is baked in, not flagged.** Since the EXIF being dropped is where "which
-  way up" normally lives, the pixels are rotated instead. Portraits stay portrait.
+  way up" normally lives, the pixels are rotated instead. Portraits stay portrait. An
+  animation cannot be rotated, so save it the right way up.
 - **The original is not downloadable.** The full-resolution file never leaves the server.
   A direct link, a right-click save, or a Slack preview all get the capped, stripped copy.
   In a gallery, the lightbox's download button saves that copy; a right-click save gets
@@ -178,6 +179,8 @@ Be clear-eyed about the limits:
 - **Images no page shows.** Anyone who has the address of an image in `media/` can open it,
   also from a draft. With public file names, they can guess it too. Keep private ones
   elsewhere.
+- **Images behind a symlink.** They are public too, wherever they are on the server. So let
+  only people and programs you trust write to `media/`.
 - **Anything already published.** Copies that Slack, Google or the Internet Archive have
   already fetched are beyond reach, and a photo committed to git stays in the history.
 - **SVG.** Sent as drawn, without its comments, metadata, and most of what programs like
@@ -266,6 +269,6 @@ more, and purging a CDN does not help, because those copies are stored on the se
 | A photo answers 503 | The server could not read the file, for example because of its permissions or a disk problem. The log names the file and the error: `[media] cannot send …: EACCES` |
 | Listing card shows a gradient instead of a photo | The folder is empty, or the cover photo is damaged or [too large](#file-formats). `npm run check:content` names it |
 | An SVG does not show | It is damaged, [over 50 MB](#file-formats), or larger than 268 million pixels, about 16,000 × 16,000. For the last, set a smaller `width` and `height` in the file |
-| Photo appears sideways | Report it. Orientation is applied server-side, so this would be a bug rather than a metadata problem |
+| Photo appears sideways | If it is an animation, save it the right way up. Otherwise report it. Orientation is applied server-side, so this would be a bug rather than a metadata problem |
 | Old version of a replaced photo persists | Optimizer and CDN caches; see [Replacing and removing](#replacing-and-removing) |
 | `unknown frontmatter key` from `check:content` | Only the fields in the table above are recognised |

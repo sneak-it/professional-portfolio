@@ -264,6 +264,8 @@ void test('an image from another site is left out', async () => {
   for (const source of [
     '![x](https://a.com/x.png)',
     '<img src="//a.com/x.png" />',
+    '<img src="/\\a.com/x.png" />',
+    '<Figure src="/\\a.com/x.png" alt="a" />',
     '<Figure src="https://a.com/x.png" alt="x" />',
   ]) {
     assert.doesNotMatch(await body(source), /<img/, source);

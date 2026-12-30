@@ -7,6 +7,7 @@ import {
   attempt,
   checkPhoto,
   fileVersion,
+  isAnimated,
   isOpaque,
 } from './media.ts';
 
@@ -44,23 +45,20 @@ async function measure(imagePath: string): Promise<Measured> {
   // sharp remembers files by path, so a replaced one would keep its old size.
   // Set here because every copy of sharp that loads turns this back on.
   sharp.cache(false);
-  const { width, height, orientation, format, pages, hasAlpha } = await attempt(
-    'measure',
-    imagePath,
-    version,
-    () =>
-      sharp(imagePath)
-        .metadata()
-        // sharp hides a disk error, and reading the whole file shows it.
-        .catch(async () =>
-          sharp(await fs.promises.readFile(imagePath)).metadata(),
-        ),
+  const metadata = await attempt('measure', imagePath, version, () =>
+    sharp(imagePath)
+      .metadata()
+      // sharp hides a disk error, and reading the whole file shows it.
+      .catch(async () =>
+        sharp(await fs.promises.readFile(imagePath)).metadata(),
+      ),
   );
 
+  const { width, height, orientation = 1, format, pages, hasAlpha } = metadata;
   // Served pixels: quarter-turns (orientations 5-8) applied, long edge capped at
   // MAX_EDGE as sanitize() does. An SVG isn't resized, but only its ratio matters.
-  const [w, h] =
-    orientation && orientation >= 5 ? [height, width] : [width, height];
+  const turned = orientation >= 5 && !isAnimated(metadata);
+  const [w, h] = turned ? [height, width] : [width, height];
   const scale = Math.min(1, MAX_EDGE / Math.max(w, h));
   const size = { width: Math.round(w * scale), height: Math.round(h * scale) };
   const svg = format === 'svg';

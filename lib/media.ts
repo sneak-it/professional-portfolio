@@ -4,7 +4,7 @@ import path from 'path';
 import { promisify } from 'util';
 import { gunzip } from 'zlib';
 import sharp from 'sharp';
-import type { Sharp } from 'sharp';
+import type { Metadata, Sharp } from 'sharp';
 import { isDiskError } from './image-src.ts';
 import { cleanSvg } from './svg.ts';
 
@@ -158,7 +158,7 @@ const CACHE_DIR = path.join(
 );
 
 // Bump when rebuild() output changes, so stored copies and ETags turn over.
-const PIPELINE = 6;
+const PIPELINE = 7;
 
 /**
  * Names the ETag and stored copy. Hashed to keep the file's times private.
@@ -260,6 +260,11 @@ function dropResolution(png: Buffer): Buffer {
   return png;
 }
 
+/** Whether every frame is sent, unturned. Only these formats play them. */
+export function isAnimated({ format, pages = 1 }: Metadata): boolean {
+  return pages > 1 && (format === 'gif' || format === 'webp');
+}
+
 async function rebuild(file: string): Promise<Sanitized> {
   // Both from one open file, so a replacement cannot come between them.
   const opened = await fs.promises.open(file);
@@ -275,7 +280,8 @@ async function rebuild(file: string): Promise<Sanitized> {
   if (buffer[0] === 0x1f && buffer[1] === 0x8b) {
     buffer = await promisify(gunzip)(buffer, { maxOutputLength: MAX_BYTES });
   }
-  const { format, pages, hasAlpha } = await sharp(buffer).metadata();
+  const metadata = await sharp(buffer).metadata();
+  const { format, hasAlpha } = metadata;
 
   if (format === 'svg') {
     let body = buffer;
@@ -290,11 +296,11 @@ async function rebuild(file: string): Promise<Sanitized> {
     return { body, contentType: 'image/svg+xml', version };
   }
 
-  const animated = (pages ?? 1) > 1;
+  const animated = isAnimated(metadata);
   const { contentType, encode } = (format && ENCODERS[format]) || JPEG;
 
   let transformer = sharp(buffer, { animated });
-  // No EXIF orientation on multi-frame images.
+  // sharp cannot turn an image of several frames.
   if (!animated) transformer = transformer.rotate();
   // Clears colors hidden under transparency, but only where it covers: so tiled.
   if (hasAlpha)

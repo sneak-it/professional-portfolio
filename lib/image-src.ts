@@ -23,12 +23,12 @@ export function isCanonicalSrc(src: string): boolean {
 }
 
 /**
- * True for a root-relative path on this origin, matching the `img-src 'self'`
- * CSP. Gates the MDX <img> renderer so an off-origin src fails at render.
+ * True for a path on this origin, however it is spelled (`//` and `/\` are not one).
+ * Gates the MDX <img> renderer so an off-origin src fails at render.
  */
 export function isLocalSrc(src: unknown): src is string {
   return (
-    typeof src === 'string' && src.startsWith('/') && !src.startsWith('//')
+    typeof src === 'string' && src.startsWith('/') && ownUrl(src, '/') !== null
   );
 }
 
