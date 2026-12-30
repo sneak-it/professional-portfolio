@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { gzipSync } from 'node:zlib';
 import sharp from 'sharp';
 import { imageDimensions } from '../lib/image.ts';
 import {
@@ -215,19 +216,35 @@ void test('sanitize cleans an SVG, whatever its file is called', async () => {
   }
 });
 
-void test('sanitize sends an SVG as it is when it cannot be cleaned', async (t) => {
+void test('an SVG that cannot be cleaned is sent whole, and unpacked', async (t) => {
   const logged = t.mock.method(console, 'error', () => undefined);
-  // SVGO refuses this many entities; browsers draw it.
   const svg = Buffer.from(
-    `<!DOCTYPE svg [<!ENTITY a "x">]><svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><text>${'&a;'.repeat(3000)}</text></svg>`,
+    `<!DOCTYPE svg [<?note it's?>]><svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><metadata>a</metadata></svg>`,
   );
-  const { body, contentType } = await sanitize(scratch('many.svg', svg));
-  assert.equal(contentType, 'image/svg+xml');
-  assert.deepEqual(body, svg);
-  assert.match(
-    logged.mock.calls[0]?.arguments.join(' ') ?? '',
-    /many\.svg".*entity count/,
-  );
+  for (const [name, file] of [
+    ['odd.svg', svg],
+    ['odd.svgz', gzipSync(svg)],
+  ] as const) {
+    const { body, contentType } = await sanitize(scratch(name, file));
+    assert.equal(contentType, 'image/svg+xml');
+    assert.ok(body.equals(svg), name);
+  }
+  const lines = logged.mock.calls.map((call) => call.arguments.join(' '));
+  assert.equal(lines.length, 2);
+  assert.match(lines[0] ?? '', /cannot clean .*odd\.svg", sent as it is/);
+});
+
+void test('a compressed SVG is sent unpacked and clean, up to a limit', async () => {
+  const svg = (inner: string) =>
+    `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">${inner}</svg>`;
+  const packed = gzipSync(svg('<!-- private -->'));
+  const { body } = await sanitize(scratch('packed.svg', packed));
+  assert.equal(body.toString(), svg(''));
+
+  // A small file can unpack to more than the server has memory for.
+  const huge = gzipSync(svg(' '.repeat(50_000_000)));
+  assert.ok(huge.length < 100_000);
+  await assert.rejects(() => sanitize(scratch('huge.svg', huge)));
 });
 
 void test('sanitize fails closed rather than falling back to raw bytes', async () => {

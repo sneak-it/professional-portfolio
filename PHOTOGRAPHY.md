@@ -176,9 +176,10 @@ Be clear-eyed about the limits:
   elsewhere.
 - **Anything already published.** Copies that Slack, Google or the Internet Archive have
   already fetched are beyond reach, and a photo committed to git stays in the history.
-- **SVG.** Sent as drawn, with metadata removed only where that is safe. A photo inside one
-  keeps its EXIF, GPS included, and hidden layers stay readable, so clean both before you
-  export.
+- **SVG.** Sent as drawn, without its comments, metadata, and most of what programs like
+  Inkscape add. Layer names, file paths, and hidden layers can stay, and a photo inside one
+  keeps its EXIF, GPS included. The rare file that cannot be cleaned is sent with everything
+  in it. So remove what is private before you export.
 
 ## Adding photos to a running site
 
@@ -260,6 +261,7 @@ more, and purging a CDN does not help, because those copies are stored on the se
 | One photo missing from an otherwise fine gallery | Unsupported extension (`.heic`, `.tif`, `.raw`, `.dng`), or a file that is damaged or cannot be read, which the gallery's card still counts. The server logs `Error reading image …` |
 | A photo answers 503 | The server could not read the file, for example because of its permissions or a disk problem. The log names the file and the error: `[media] cannot send …: EACCES` |
 | Listing card shows a gradient instead of a photo | The folder is empty, or the cover photo is damaged. `npm run check:content` reports a damaged `coverImage`, but not a damaged first photo |
+| An SVG does not show | It is damaged, or larger than 268 million pixels, about 16,000 × 16,000. Set a smaller `width` and `height` in the file |
 | Photo appears sideways | Report it. Orientation is applied server-side, so this would be a bug rather than a metadata problem |
 | Old version of a replaced photo persists | Optimizer and CDN caches; see [Replacing and removing](#replacing-and-removing) |
 | `unknown frontmatter key` from `check:content` | Only the fields in the table above are recognised |

@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
-import { gzipSync } from 'node:zlib';
 import sharp from 'sharp';
 import { cleanSvg } from '../lib/svg.ts';
 
@@ -12,213 +11,156 @@ const jpeg = await sharp({
 })
   .jpeg({ quality: 100 })
   .toBuffer();
-const base64 = jpeg.toString('base64');
-const photo = `data:image/jpeg;base64,${base64}`;
-const untyped = photo.replace('image/jpeg', '');
+assert.ok(jpeg.length > 65_536);
+const photo = `data:image/jpeg;base64,${jpeg.toString('base64')}`;
 
 const SHAPE = '<rect width="50" height="50" fill="#0a0"/>';
+const INKSCAPE =
+  'xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"';
 const svg = (inner: string, attrs = '', before = '') =>
-  `${before}<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="200" height="100"${attrs}>${inner}${SHAPE}</svg>`;
+  `${before}<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" ${INKSCAPE} width="200" height="100"${attrs}>\n  ${inner}\n  ${SHAPE}</svg>`;
+const ADOBE = `<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd" [
+  <!-- Illustrator's own names -->
+  <!ENTITY ns_ai "http://ns.adobe.com/AdobeIllustrator/10.0/">
+]>`;
 const clean = (source: string) => cleanSvg(Buffer.from(source)).toString();
+const pixels = (source: string) =>
+  sharp(Buffer.from(source)).ensureAlpha().raw().toBuffer();
 
-/** A mark in each place a name, a path or a photo can hide. */
-const HIDDEN: Record<string, string> = {
-  comment: svg('<!-- SECRET -->'),
-  'legal comment': svg('<!--! SECRET -->'),
-  'processing instruction': svg('', '', '<?xpacket SECRET?>'),
-  entity: svg('', '', '<!DOCTYPE svg [<!ENTITY who "SECRET">]>'),
-  metadata: svg('<metadata>SECRET</metadata>'),
-  title: svg('<title>SECRET</title>'),
-  description: svg('<desc>SECRET</desc>'),
-  'loose text': svg('<g>SECRET</g>'),
-  'unknown element': svg('<owner>SECRET</owner>'),
-  'other namespace': svg('<x:a xmlns:x="urn:SECRET" who="SECRET"/>'),
-  script: svg('<script>SECRET</script>'),
-  'editor path': svg('', ' inkscape:export-filename="/home/SECRET/a.png"'),
-  'layer name': svg('<g id="SECRET"><path d="M9 9h9"/></g>'),
-  'name in use': svg(
-    '<linearGradient id="SECRET"/><path d="M9 9h9" fill="url(#SECRET)"/>',
+/** What is cut, between « and ». Everything else stays as it was typed. */
+const CUT: Record<string, string> = {
+  'a comment': svg('«<!-- a "b" <c> -->»<g>«<!--! legal -->»</g>'),
+  'a comment around words': svg('<text y="70">one «<!-- a -->»two</text>'),
+  'processing instructions': svg('', '', '«<?xpacket begin="x"?>»'),
+  metadata: svg(
+    '<metadata id="m">«<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><metadata>a</metadata><!-- b --></rdf:RDF>»</metadata>',
   ),
-  'class name': svg('<path class="SECRET" d="M9 9h9"/>'),
-  'data attribute': svg('<path data-name="SECRET" d="M9 9h9"/>'),
-  'aria label': svg('', ' aria-label="SECRET"'),
-  'unknown attribute': svg('<path owner="SECRET" d="M9 9h9"/>'),
-  'event attribute': svg('<path onclick="SECRET" d="M9 9h9"/>'),
-  'title attribute': svg('<path title="SECRET" d="M9 9h9"/>'),
-  'base path': svg('', ' xml:base="file:///home/SECRET/"'),
-  link: svg('<a href="https://SECRET.example"><path d="M9 9h9"/></a>'),
-  'linked picture': svg('<image xlink:href="file:///home/SECRET/p.jpg"/>'),
-  'linked paint': svg('<path d="M9 9h9" fill="url(file:///SECRET#a)"/>'),
-  'CSS comment': svg('<style>/*! SECRET */.a{fill:red}</style>'),
-  'CSS comment that stays': svg(
-    '<style>/*! SECRET */@media print{.a{fill:red}}</style><path class="a" d="M9 9h9"/>',
+  'a title and a description': svg(
+    '<title>«a»</title><g><desc>«<b xmlns="urn:x">c</b>»</desc></g>',
   ),
-  'layer name beside CSS that stays': svg(
-    '<style>@media print{.a{fill:red}}</style><g id="SECRET"><path class="a" d="M9 9h9"/></g>',
+  'a script, which never runs': svg(
+    '<script>«<![CDATA[ if (a</b/) "</script>" ]]>»</script>',
   ),
-  'CSS import': svg('<style>@import "file:///SECRET.css";</style>'),
-  'CSS property': svg('<path style="--who:SECRET;fill:red" d="M9 9h9"/>'),
-  'unused definition': svg('<defs><text id="z">SECRET</text></defs>'),
+  'editor attributes': svg(
+    `<text y="70">[ok | fail]</text><g id="a"« inkscape:label="b > c"»« inkscape:groupmode = 'layer'» class="d"/>`,
+    '«\n  inkscape:export-filename="/home/a/b.png"»« sodipodi:docname="a.svg"» viewBox="0 0 200 100"',
+  ),
+  'editor elements': svg(
+    '<sodipodi:namedview id="v"« inkscape:zoom="1"»>«<inkscape:grid/>»</sodipodi:namedview>',
+  ),
+  'the private data of Illustrator': svg(
+    '<switch><foreignObject requiredExtensions="&ns_ai;" width="1" height="1"/><g« i:extraneous="self"»><path d="M60 9h9v9z"/></g></switch><i:pgf id="p">«<![CDATA[ eJz<>& ]]>»</i:pgf>',
+    ' xmlns:i="&ns_ai;"',
+    ADOBE,
+  ),
+  'the copy that draw.io keeps': svg(
+    '',
+    '« content="&lt;mxfile host=&quot;a&quot;>&lt;/mxfile>"»',
+  ),
+  'metadata of a drawing with prefixed tags': `<svg:svg xmlns:svg="http://www.w3.org/2000/svg" width="200" height="100"><svg:metadata>«a»</svg:metadata><svg:g>${SHAPE.replace('<', '<svg:')}</svg:g></svg:svg>`,
 };
 
-const PICTURES: Record<string, string> = {
-  image: `<image href="${photo}"/>`,
-  'xlink image': `<image xlink:href="${photo}"/>`,
-  'wrapped lines': `<image href="${photo.replace(/.{76}/g, '$&\n')}"/>`,
-  'no type': `<image href="${untyped}"/>`,
-  filter: `<filter id="f"><feImage href="${photo}"/></filter><path d="M9 9h9" filter="url(#f)"/>`,
-  'style element': `<style>@media screen{.b{background:url("${photo}")}}</style><path class="b" d="M9 9h9"/>`,
-  'style attribute': `<path style="background:url(${photo})" d="M9 9h9"/>`,
-  'untyped style': `<path style="background:url('${untyped}')" d="M9 9h9"/>`,
-  HTML: `<foreignObject><img xmlns="http://www.w3.org/1999/xhtml" src="${photo}"/></foreignObject>`,
-  animation: `<path d="M9 9h9"><animate attributeName="href" values="${photo}"/></path>`,
-};
-
-for (const [place, source] of Object.entries(HIDDEN)) {
-  void test(`an SVG loses its ${place} and keeps the drawing`, () => {
-    assert.match(source, /SECRET/);
+for (const [what, marked] of Object.entries(CUT)) {
+  void test(`cuts ${what}, and nothing else`, async () => {
+    const source = marked.replace(/[«»]/g, '');
     const out = clean(source);
-    assert.doesNotMatch(out, /SECRET/);
-    assert.ok(out.includes(SHAPE), out);
+    assert.equal(out, marked.replace(/«[^]*?»/g, ''));
+    assert.notEqual(out, source);
+    // Not deepEqual: printing the difference of two images takes minutes.
+    assert.ok((await pixels(source)).equals(await pixels(out)));
   });
 }
 
-for (const [place, inner] of Object.entries(PICTURES)) {
-  void test(`a photo inside an SVG stays: ${place}`, () => {
-    assert.ok(jpeg.length > 65_536);
-    const out = clean(svg(inner));
-    assert.ok(out.replace(/\s/g, '').includes(base64));
-    assert.ok(out.includes(SHAPE));
-  });
-}
-
-async function pixels(source: string | Buffer) {
-  return sharp(Buffer.from(source)).ensureAlpha().raw().toBuffer();
-}
-
-/** Drawing features that a careless cleaner would break. */
-const DRAWN: Record<string, string> = {
+/** Parts of a drawing that a careless cleaner would break. */
+const KEPT: Record<string, string> = {
   'the shipped demo': fs.readFileSync(
     'media/images/blog/inline-demo.svg',
     'utf8',
   ),
-  'shared gradient and use': svg(
-    '<defs><linearGradient id="base"><stop stop-color="red"/><stop offset="1" stop-color="blue"/></linearGradient><linearGradient id="g" xlink:href="#base" x2="0" y2="1"/><g id="shape"><circle cx="90" cy="40" r="20" fill="url(#g)"/></g></defs><use href="#shape" x="40"/>',
+  'styles by attribute': svg(
+    '<style>[data-region="sea"]{fill:red}[class="water"]{fill:blue}[id^="wat"]{fill:lime}</style><path data-region="sea" d="M60 9h9v9z"/><path class="water" d="M80 9h9v9z"/><path id="water" d="M99 9h9v9z"/>',
   ),
-  'class rules': svg(
-    '<style>.a,.b{fill:#f80}.b{stroke:#00f;stroke-width:4}</style><path class="a" d="M60 10h20v20z"/><path class="a b" d="M100 10h20v20z"/>',
+  'styles by editor attribute': svg(
+    '<style>@namespace i url(http://www.inkscape.org/namespaces/inkscape);[i|label="sea"],[*|label="sky"]{fill:red}</style><path inkscape:label="sea" d="M60 9h9v9z"/>',
   ),
-  'rules that stay in the style element': svg(
-    '<style>@media all{#p{fill:#f80}.q{stroke:#00f}}</style><path id="p" class="q" d="M60 10h20v20z"/>',
+  'an encoded reference': svg(
+    '<linearGradient id="g"><stop stop-color="red"/></linearGradient><path fill="url(&#35;g)" d="M60 9h9v9z"/>',
   ),
-  'a rule for a shape used twice': svg(
-    '<style>#s{fill:#f80}</style><defs><path id="s" d="M60 10h20v20z"/></defs><use xlink:href="#s"/><use xlink:href="#s" x="40"/>',
+  'prefixed tags in a plain file': svg(
+    '<svg:rect xmlns:svg="http://www.w3.org/2000/svg" x="60" width="9" height="9"/>',
   ),
-  'spaces around an address': svg(
-    '<linearGradient id="g"><stop stop-color="red"/><stop offset="1" stop-color="blue"/></linearGradient><path d="M60 10h40v40z" fill="url(  #g  )"/>',
+  'dark mode': svg(
+    '<style>.a{fill:#000}/* c */@media (prefers-color-scheme:dark){.a,[data-a]{fill:#fff}}</style><path class="a" d="M60 9h9v9z"/><path data-a="1" d="M80 9h9v9z"/>',
   ),
-  'odd names in use': svg(
-    '<linearGradient id="My fill.1"><stop stop-color="red"/><stop offset="1" stop-color="blue"/></linearGradient><path d="M60 10h40v40z" fill="url(\'#My fill.1\')"/><g id="a:b.c"><path d="M110 10h9v9z"/></g><use xlink:href="#a:b.c" x="20"/>',
+  'the target of an animation': svg(
+    '<path id="p" d="M60 9h9v9z"/><animate href="&#35;p" xlink:href="#p" attributeName="opacity" values="0;1" dur="2s" begin="p.click"/>',
   ),
-  'a reference saved by a browser': svg(
-    '<linearGradient id="g"><stop stop-color="red"/><stop offset="1" stop-color="blue"/></linearGradient><path d="M60 10h40v40z" style="fill:url(&quot;#g&quot;)"/>',
+  'an icon font': svg(
+    '<style>@font-face{font-family:F;src:url(data:font/woff2;base64,AAAA)}</style><text font-family="F" y="70">\uE000 &#xE000;</text>',
   ),
-  'an empty attribute': svg(
-    '<linearGradient id="a" gradientTransform="rotate(90)"><stop stop-color="red"/><stop offset="1" stop-color="blue"/></linearGradient><linearGradient id="b" xlink:href="#a" gradientTransform=""/><path d="M60 10h40v40z" fill="url(#b)"/>',
+  'the spaces of text': svg(
+    '<text y="70" xml:space="preserve"> one  <tspan>two</tspan>\n three </text>',
   ),
-  'an embedded photo': svg(
-    `<image x="60" y="10" width="60" height="40" href="${photo}"/>`,
+  // How diagram tools draw their labels.
+  'HTML labels': svg(
+    '<foreignObject width="90" height="20"><div xmlns="http://www.w3.org/1999/xhtml" title="a"><p>one <b>two</b> <i>three</i></p>&#160;<title>shown</title><svg xmlns="http://www.w3.org/2000/svg"><foreignObject><p xmlns="http://www.w3.org/1999/xhtml">a <b>b</b> </p></foreignObject></svg> <metadata>shown</metadata></div></foreignObject>',
   ),
-  'hidden parts that others use': svg(
-    '<defs display="none"><linearGradient id="g"><stop stop-color="red"/><stop offset="1" stop-color="blue"/></linearGradient></defs><path d="M60 10h40v40z" fill="url(#g)"/>',
-  ),
-  'clip, mask and shadow': svg(
-    '<clipPath id="c"><circle cx="90" cy="40" r="20"/></clipPath><filter id="s"><feDropShadow dx="2" dy="2" stdDeviation="2"/></filter><g clip-path="url(#c)"><rect x="70" y="10" width="90" height="60" fill="#808" filter="url(#s)"/></g>',
-  ),
-  'prefixed tags':
-    '<svg:svg xmlns:svg="http://www.w3.org/2000/svg" width="200" height="100"><svg:g><svg:rect width="50" height="50" fill="#0a0"/></svg:g></svg:svg>',
-  'Illustrator fallback': svg(
-    '<switch><foreignObject requiredExtensions="http://ns.adobe.com/AdobeIllustrator/10.0/" width="1" height="1"/><g><circle cx="90" cy="40" r="20"/></g></switch>',
-  ),
-  'Illustrator entities': svg(
+  'a shape held in an entity': svg(
+    '&shape;',
     '',
-    ' xmlns:i="&ns_ai;"',
-    '<!DOCTYPE svg [<!ENTITY ns_ai "http://ns.adobe.com/AdobeIllustrator/10.0/">]>',
+    `<!DOCTYPE svg [<!ENTITY shape "<path d='M60 9h9v9z' fill='red'/>"><!ENTITY more '<!-- "a" -->'>]>`,
+  ),
+  'a prefix with two meanings': svg(
+    '<g xmlns:inkscape="http://www.w3.org/2000/svg"><inkscape:path d="M60 9h9v9z"/></g>',
+  ),
+  'markup inside quotes and CDATA': svg(
+    `<g data-a=' inkscape:label="b"> &lt;!-- a -->'/><style><![CDATA[/* <!-- a --> <metadata>b</metadata> */ path>g{fill:red}]]></style>`,
+  ),
+  'a style sheet instruction': svg(
+    '',
+    '',
+    '<?xml version="1.0"?>\n<?xml-stylesheet href="#s"?>\n',
+  ),
+  'ids, classes, links and events': svg(
+    '<a href="https://a.example"><g id="Layer 1" class="b" data-name="c" onclick="d" style="--e:f"><path d="M60 9h9v9z"/></g></a>',
+  ),
+  'a linked picture': svg('<image xlink:href="file:///home/a/b.jpg"/>'),
+  'an embedded photo': svg(
+    `<image x="60" y="10" width="60" height="40" href="${photo.replace(/.{76}/g, '$&\n')}"/>`,
+  ),
+  'a photo in a style': svg(
+    `<style>.b{background:url("${photo}")}</style><path class="b" d="M60 9h9v9z"/>`,
   ),
 };
 
-for (const [feature, source] of Object.entries(DRAWN)) {
-  void test(`a cleaned SVG looks the same: ${feature}`, async () => {
-    // Not deepEqual: printing the difference of two images takes minutes.
-    const [before, after] = [await pixels(source), await pixels(clean(source))];
-    assert.ok(before.equals(after));
+for (const [what, source] of Object.entries(KEPT)) {
+  void test(`keeps ${what}`, async () => {
+    // A file that sharp refuses is never sent, and would prove nothing.
+    assert.equal((await sharp(Buffer.from(source)).metadata()).format, 'svg');
+    assert.equal(clean(source), source);
   });
 }
 
-void test('a CSS variable stays when an attribute uses it', () => {
-  const out = clean(
-    svg('<g style="--c:#f80"><path fill="var(--c)" d="M9 9h9"/></g>'),
-  );
-  assert.match(out, /--c:#f80/);
+void test('letters stay as they are in any encoding', () => {
+  const encoding = '<?xml version="1.0" encoding="iso-8859-1"?>';
+  for (const inner of ['é', 'à la <tspan>carte</tspan>', '日本 📷']) {
+    const text = (mark: string) => svg(`<text>${mark}${inner}</text>`);
+    assert.equal(clean(text('<!-- é -->')), text(''));
+  }
+  const old = Buffer.from(svg('<text>é\u00a0</text>', '', encoding), 'latin1');
+  assert.ok(cleanSvg(old).equals(old));
 });
 
-void test('dark mode rules still win over the plain ones', () => {
-  const out = clean(
-    svg(
-      '<style>.a{fill:#000}@media (prefers-color-scheme:dark){.a{fill:#fff}}</style><path class="a" d="M9 9h9"/>',
-    ),
-  );
-  assert.match(out, /<path class="a" d="M9 9h9"\/>/);
-  assert.match(out, /\.a\{fill:#000\}@media/);
-});
-
-void test('text keeps its words and spaces', () => {
-  const words = (inner: string) =>
-    clean(svg(inner)).replace(/<style.*?<\/style>|<[^>]+>/g, '');
-  assert.equal(
-    words('<text x="9">one <tspan>two</tspan> three</text>'),
-    'one two three',
-  );
-  // How diagram tools draw their labels.
-  assert.equal(
-    words(
-      '<foreignObject width="90" height="20"><div xmlns="http://www.w3.org/1999/xhtml"><p>one <b>two</b> three</p></div></foreignObject>',
-    ),
-    'one two three',
-  );
-});
-
-void test('HTML labels keep their markup', () => {
-  const html =
-    '<table xmlns="http://www.w3.org/1999/xhtml" cellpadding="4"><tr><td colspan="2"><h1>one</h1><math><mi>x</mi></math></td></tr></table>';
-  const label = `<foreignObject width="90" height="20">${html}</foreignObject>`;
-  assert.ok(clean(svg(label)).includes(html));
-});
-
-void test('animations and embedded fonts still work', () => {
-  const out = clean(
-    svg(
-      '<style>@font-face{font-family:F;src:url(data:font/woff2;base64,AAAA)}</style><path d="M9 9h9"><animate attributeName="opacity" values="0;1" dur="2s" repeatCount="indefinite"/></path>',
-    ),
-  );
-  assert.match(out, /data:font\/woff2;base64,AAAA/);
-  assert.match(out, /<animate attributeName="opacity" values="0;1" dur="2s"/);
-});
-
-void test('a compressed SVG is sent unpacked', () => {
-  const source = svg('<!-- SECRET -->');
-  assert.equal(cleanSvg(gzipSync(source)).toString(), clean(source));
-});
-
-void test('an SVG in an older text encoding keeps its letters', () => {
-  const source = svg(
-    '<text x="9">é</text>',
-    '',
-    '<?xml version="1.0" encoding="iso-8859-1"?>',
-  );
-  assert.match(cleanSvg(Buffer.from(source, 'latin1')).toString(), /é/);
-});
-
-void test('a broken SVG throws instead of returning the original', () => {
-  assert.throws(() => clean('<svg><g SECRET</svg>'));
+void test('a file it cannot follow throws, so that the caller keeps all of it', () => {
+  for (const source of [
+    '<svg><g SECRET</svg>',
+    '<svg><g></svg>',
+    '<svg><metadata></svg>',
+    '<svg></g></svg>',
+    '<svg><!-- a</svg>',
+    // Valid, but rare enough to leave to the fallback.
+    `<!DOCTYPE svg [<?note it's?>]>${svg('')}`,
+  ]) {
+    assert.throws(() => clean(source), source);
+  }
 });

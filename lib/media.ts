@@ -1,8 +1,11 @@
 import { createHash, randomUUID } from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import { promisify } from 'util';
+import { gunzip } from 'zlib';
 import sharp from 'sharp';
 import type { Sharp } from 'sharp';
+import { cleanSvg } from './svg.ts';
 
 /**
  * Rebuilds a photo from pixels alone, which is what drops EXIF; lib/svg.ts cleans
@@ -89,7 +92,7 @@ const CACHE_DIR = path.join(
 );
 
 // Bump when rebuild() output changes, so stored copies and ETags turn over.
-const PIPELINE = 5;
+const PIPELINE = 6;
 
 /**
  * Names the ETag and stored copy. Hashed to keep the file's times private.
@@ -179,6 +182,9 @@ function dropResolution(png: Buffer): Buffer {
   return png;
 }
 
+// The most a compressed SVG may unpack to.
+const MAX_UNPACKED = 50_000_000;
+
 async function rebuild(file: string): Promise<Sanitized> {
   // Both from one open file, so a replacement cannot come between them.
   const opened = await fs.promises.open(file);
@@ -190,11 +196,13 @@ async function rebuild(file: string): Promise<Sanitized> {
   } finally {
     await opened.close();
   }
+  // Only an SVG can be compressed as a whole, and browsers draw it unpacked.
+  if (buffer[0] === 0x1f && buffer[1] === 0x8b) {
+    buffer = await promisify(gunzip)(buffer, { maxOutputLength: MAX_UNPACKED });
+  }
   const { format, pages, hasAlpha } = await sharp(buffer).metadata();
 
   if (format === 'svg') {
-    // Loaded on first use: SVGO takes about 20 MB.
-    const { cleanSvg } = await import('./svg.ts');
     let body = buffer;
     try {
       body = cleanSvg(buffer);
