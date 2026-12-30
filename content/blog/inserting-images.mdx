@@ -17,7 +17,7 @@ Every post has two distinct kinds of images: the cover shown in the header, and 
 
 The cover is not written in the body. It comes from the `image` field in the frontmatter above, and renders through `next/image`. This post ships without one, so the header shows the accent-gradient fallback instead; set `image: '/media/images/blog/cover.jpg'` to use a real file.
 
-Covers must sit under `/media/` and carry no query string, which is what `images.localPatterns` in `next.config.ts` permits. Anything else, and a file that is missing or damaged, shows the accent gradient instead. An SVG cover works too: it is sent as it is, without passing through the optimizer.
+Covers must sit under `/media/` and carry no query string, which is what `images.localPatterns` in `next.config.ts` permits. Anything else, and a file that is missing or damaged, shows the accent gradient instead. An SVG cover works too: it is sent as you drew it, without passing through the optimizer.
 
 ## Inline images
 
@@ -28,6 +28,8 @@ Inline images use plain Markdown syntax and render through the `SafeImage` compo
 The file above lives at `media/images/blog/inline-demo.svg` and is served at `/media/images/blog/inline-demo.svg`. Local paths satisfy the `img-src 'self'` rule in the Content Security Policy, so they need no configuration changes.
 
 Note that `media/` is not `public/`. Nothing in `media/` is served as a file: the route at `app/media/[...path]` re-encodes every raster on the way out, which is what strips EXIF (camera, timestamps, GPS) from photographs. Both the plain `<img>` above and `/_next/image` read through it, so there is no URL that returns your original file.
+
+An SVG is the exception: it is sent as you drew it, so a photo inside one keeps its EXIF, including any GPS location.
 
 ## Captions
 

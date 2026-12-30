@@ -5,8 +5,8 @@ import sharp from 'sharp';
 import type { Sharp } from 'sharp';
 
 /**
- * Rebuilds an image from pixels alone, which is what drops EXIF. `media/` sits
- * outside `public/`, so this is the only way its files reach a visitor.
+ * Rebuilds a photo from pixels alone, which is what drops EXIF; lib/svg.ts cleans
+ * SVG. `media/` is outside `public/`, so its files reach a visitor only this way.
  */
 
 // Largest `images.deviceSizes` entry in next.config.ts.
@@ -59,8 +59,8 @@ sharp.concurrency(1);
 
 /**
  * Keeps only the colour profile. Rotates first: orientation lives in the EXIF
- * being dropped, so portraits would serve sideways without it. Throws on
- * anything sharp can't decode, rather than falling back to the original bytes.
+ * being dropped, so portraits would serve sideways without it. Throws on what
+ * sharp can't decode; only an SVG that cannot be cleaned falls back to its bytes.
  */
 export function sanitize(file: string): Promise<Sanitized> {
   return slot(() => rebuild(file));
@@ -85,7 +85,7 @@ const CACHE_DIR = path.join(
 );
 
 // Bump when rebuild() output changes, so stored copies and ETags turn over.
-const PIPELINE = 1;
+const PIPELINE = 2;
 
 /**
  * Changes with the file or `PIPELINE`: names both the ETag and the stored copy.
@@ -157,9 +157,19 @@ async function rebuild(file: string): Promise<Sanitized> {
   }
   const { format, pages } = await sharp(buffer).metadata();
 
-  // No EXIF in SVG, and rasterizing would change what it is.
   if (format === 'svg') {
-    return { body: buffer, contentType: 'image/svg+xml', version };
+    // Loaded on first use: SVGO takes about 20 MB.
+    const { cleanSvg } = await import('./svg.ts');
+    let body = buffer;
+    try {
+      body = cleanSvg(buffer);
+    } catch (error) {
+      // The drawing matters more than its metadata, unlike a photo's.
+      console.error(
+        `[media] cannot clean ${JSON.stringify(file)}, sent as it is: ${(error as Error).message}`,
+      );
+    }
+    return { body, contentType: 'image/svg+xml', version };
   }
 
   const animated = (pages ?? 1) > 1;

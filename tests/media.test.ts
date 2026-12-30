@@ -96,14 +96,31 @@ void test('sanitize keeps animated frames instead of flattening them', async () 
   assert.equal(Boolean(after.exif || after.xmp || after.iptc), false);
 });
 
-void test('sanitize passes SVG through, since it carries no EXIF', async () => {
+void test('sanitize cleans an SVG, whatever its file is called', async () => {
+  const svg = (inner: string) =>
+    `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">${inner}<rect width="10" height="10"/></svg>`;
+  for (const name of ['x.svg', 'x.jpg']) {
+    const { body, contentType } = await sanitize(
+      scratch(name, Buffer.from(svg('<!-- private -->'))),
+    );
+    assert.equal(contentType, 'image/svg+xml');
+    assert.equal(body.toString(), svg(''));
+  }
+});
+
+void test('sanitize sends an SVG as it is when it cannot be cleaned', async (t) => {
+  const logged = t.mock.method(console, 'error', () => undefined);
+  // SVGO refuses this many entities; browsers draw it.
   const svg = Buffer.from(
-    '<svg xmlns="http://www.w3.org/2000/svg" ' +
-      'width="10" height="10"><rect width="10" height="10"/></svg>',
+    `<!DOCTYPE svg [<!ENTITY a "x">]><svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><text>${'&a;'.repeat(3000)}</text></svg>`,
   );
-  const { body, contentType } = await sanitize(scratch('x.svg', svg));
+  const { body, contentType } = await sanitize(scratch('many.svg', svg));
   assert.equal(contentType, 'image/svg+xml');
   assert.deepEqual(body, svg);
+  assert.match(
+    logged.mock.calls[0]?.arguments.join(' ') ?? '',
+    /many\.svg".*entity count/,
+  );
 });
 
 void test('sanitize fails closed rather than falling back to raw bytes', async () => {

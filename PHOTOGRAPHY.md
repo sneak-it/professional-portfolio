@@ -146,8 +146,9 @@ Be clear-eyed about the limits:
   `back-garden-42-oak-street.jpg` says plenty.
 - **Anything already published.** Copies that Slack, Google or the Internet Archive have
   already fetched are beyond reach, and a photo committed to git stays in the history.
-- **SVG.** Passed through untouched. There is no EXIF in SVG, though an editor may leave a
-  creator string in one.
+- **SVG.** Sent as drawn, with metadata removed only where that is safe. A photo inside one
+  keeps its EXIF, GPS included, and hidden layers stay readable, so clean both before you
+  export.
 
 ## Adding photos to a running site
 
