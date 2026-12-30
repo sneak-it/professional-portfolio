@@ -119,6 +119,32 @@ void test('sanitize converts to sRGB and drops the color profile', async () => {
   }
 });
 
+void test('sanitize clears colors hidden under transparency', async () => {
+  // Large enough that clearing only one 128 px tile fails.
+  const frame = (red: number, hidden: number[]) => {
+    const visible = Buffer.alloc(100 * 4, Buffer.from([red, 60, 60, 255]));
+    const erased = Buffer.alloc(500 * 4, Buffer.from([...hidden, 0]));
+    return Buffer.alloc(600 * 400 * 4, Buffer.concat([visible, erased]));
+  };
+  const image = (hidden: number[]) =>
+    sharp(Buffer.concat([frame(200, hidden), frame(90, hidden)]), {
+      raw: { width: 600, height: 800, channels: 4, pageHeight: 400 },
+    });
+  const lossless = { lossless: true, exact: true };
+
+  for (const [name, encode] of [
+    ['erased.png', (hidden: number[]) => image(hidden).png()],
+    ['erased.webp', (hidden: number[]) => image(hidden).webp(lossless)],
+  ] as const) {
+    const original = await encode([40, 200, 90]).toBuffer();
+    const control = await encode([0, 0, 0]).toBuffer();
+    assert.ok(!original.equals(control), `${name} hides a color`);
+    const { body } = await sanitize(scratch(name, original));
+    const { body: expected } = await sanitize(scratch(name, control));
+    assert.ok(body.equals(expected), `${name} still hides a color`);
+  }
+});
+
 void test('sanitize cleans an SVG, whatever its file is called', async () => {
   const svg = (inner: string) =>
     `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">${inner}<rect width="10" height="10"/></svg>`;

@@ -19,6 +19,10 @@ export interface Sanitized {
   version: string;
 }
 
+const CLEAR_PIXEL = {
+  create: { width: 1, height: 1, channels: 4, background: 'transparent' },
+} as const;
+
 /** Formats re-encoded as themselves; anything else decodable becomes JPEG. */
 const ENCODERS: Record<
   string,
@@ -85,7 +89,7 @@ const CACHE_DIR = path.join(
 );
 
 // Bump when rebuild() output changes, so stored copies and ETags turn over.
-const PIPELINE = 3;
+const PIPELINE = 4;
 
 /**
  * Changes with the file or `PIPELINE`: names both the ETag and the stored copy.
@@ -155,7 +159,7 @@ async function rebuild(file: string): Promise<Sanitized> {
   } finally {
     await opened.close();
   }
-  const { format, pages } = await sharp(buffer).metadata();
+  const { format, pages, hasAlpha } = await sharp(buffer).metadata();
 
   if (format === 'svg') {
     // Loaded on first use: SVGO takes about 20 MB.
@@ -178,6 +182,9 @@ async function rebuild(file: string): Promise<Sanitized> {
   let transformer = sharp(buffer, { animated });
   // No EXIF orientation on multi-frame images.
   if (!animated) transformer = transformer.rotate();
+  // Clears colors hidden under transparency, but only where it covers: so tiled.
+  if (hasAlpha)
+    transformer = transformer.composite([{ input: CLEAR_PIXEL, tile: true }]);
 
   const body = await encode(
     transformer.resize(MAX_EDGE, MAX_EDGE, {
