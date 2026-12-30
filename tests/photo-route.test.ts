@@ -91,6 +91,11 @@ void test('a photo is sent again only after it changes', async () => {
   assert.notEqual(changed.headers.get('etag'), etag);
 });
 
+void test('an ETag is a hash, which hides the size and times of the original', async () => {
+  const { headers } = await get('photo.jpg');
+  assert.match(headers.get('etag') ?? '', /^"[\w-]{43}"$/);
+});
+
 for (const stored of [true, false]) {
   void test(`a photo replaced during a request has its own ETag, stored copy: ${stored}`, async (t) => {
     const name = `swap-${stored}.jpg`;

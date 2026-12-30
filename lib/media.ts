@@ -92,12 +92,13 @@ const CACHE_DIR = path.join(
 const PIPELINE = 4;
 
 /**
- * Changes with the file or `PIPELINE`: names both the ETag and the stored copy.
+ * Names the ETag and stored copy. Hashed to keep the file's times private.
  * `ctimeMs` moves even when a copy keeps the old size and `mtimeMs`.
  */
-export function fileVersion(stat: fs.Stats): string {
-  const micros = (ms: number) => Math.round(ms * 1000).toString(36);
-  return `${PIPELINE}-${stat.size.toString(36)}-${micros(stat.mtimeMs)}-${micros(stat.ctimeMs)}`;
+export function fileVersion({ size, mtimeMs, ctimeMs }: fs.Stats): string {
+  return createHash('sha256')
+    .update(`${PIPELINE}-${size}-${mtimeMs}-${ctimeMs}`)
+    .digest('base64url');
 }
 
 /**
