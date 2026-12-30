@@ -36,6 +36,13 @@ void test('drops blocked tags with their subtree', () => {
   assert.deepEqual(names(tree), ['p']);
 });
 
+void test('drops every blocked tag', () => {
+  // Written out: a loop over BLOCKED_TAGS would not notice a missing one.
+  const tags =
+    'script iframe object embed form input button textarea select option link meta base style frame frameset applet';
+  assert.deepEqual(names(harden(tags.split(' ').map((tag) => el(tag)))), []);
+});
+
 void test('drops blocked tags nested inside allowed ones', () => {
   const tree = harden([el('div', [], [el('script'), el('span')])]);
   assert.deepEqual(names(tree.children?.[0]), ['span']);

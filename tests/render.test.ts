@@ -17,6 +17,8 @@ process.env.MEDIA_DIR = path.join(root, 'media');
 const { readBody } = await import('../lib/markdown.ts');
 const { CachedMDX, mdxComponents } =
   await import('../components/MDXComponents.tsx');
+const { default: JsonLd } = await import('../components/JsonLd.tsx');
+const { BLOCKED_TAGS } = await import('../lib/harden.ts');
 
 const FALLBACK = 'This text could not be displayed.';
 
@@ -228,4 +230,58 @@ void test('a body in use stays compiled when many others are read', async () => 
     await read(n);
     assert.equal(await read(0), popular, `recompiled after ${n} others`);
   }
+});
+
+void test('a link in a body is dropped or hardened, however it is written', async () => {
+  const link = async (source: string) =>
+    /<a [^>]*>/.exec(await body(source))?.[0];
+  for (const href of ['javascript:alert(1)', 'data:text/html,x']) {
+    assert.equal(await link(`[x](${href})`), undefined, href);
+    assert.equal(await link(`<a href="${href}">x</a>`), undefined, href);
+  }
+  for (const source of [
+    '[x](https://a.com)',
+    '[x](//a.com)',
+    '<a href="https://a.com" rel="opener" target="_self">x</a>',
+  ]) {
+    const tag = (await link(source)) ?? '';
+    assert.deepEqual(tag.match(/ (rel|target)="[^"]*"/g)?.sort(), [
+      ' rel="noopener"',
+      ' target="_blank"',
+    ]);
+  }
+  assert.doesNotMatch((await link('[x](/about)')) ?? 'none', /target=|none/);
+});
+
+void test('an image from another site is left out', async () => {
+  for (const source of [
+    '![x](https://a.com/x.png)',
+    '<img src="//a.com/x.png" />',
+    '<Figure src="https://a.com/x.png" alt="x" />',
+  ]) {
+    assert.doesNotMatch(await body(source), /<img/, source);
+  }
+});
+
+void test('code in a body never runs', async () => {
+  const page = await body('Sum {40 + 2}.\n\n<p title={"4" + "2"}>x</p>');
+  assert.match(page, /Sum/);
+  assert.doesNotMatch(page, /42/);
+});
+
+void test('a blocked tag has no component to render it', async () => {
+  for (const tag of BLOCKED_TAGS) {
+    const component = mdxComponents[tag as 'input'] as ElementType;
+    assert.equal(await html(createElement(component)), '', tag);
+  }
+});
+
+void test('text in structured data cannot end its script', async () => {
+  const data = { name: '</script><script>alert(1)</script><!--' };
+  const [, json = '', rest] =
+    /^<script[^>]*>(.*?)<\/script>(.*)$/s.exec(
+      await html(createElement(JsonLd, { data })),
+    ) ?? [];
+  assert.deepEqual(JSON.parse(json), data);
+  assert.equal(rest, '');
 });
