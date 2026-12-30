@@ -89,7 +89,7 @@ const CACHE_DIR = path.join(
 );
 
 // Bump when rebuild() output changes, so stored copies and ETags turn over.
-const PIPELINE = 4;
+const PIPELINE = 5;
 
 /**
  * Names the ETag and stored copy. Hashed to keep the file's times private.
@@ -149,6 +149,20 @@ export async function sanitizeCached(
   return sanitized;
 }
 
+/** Drops the `pHYs` chunk of a PNG, where sharp copies the resolution from EXIF. */
+function dropResolution(png: Buffer): Buffer {
+  // After the 8-byte signature, each chunk is length, type, data and checksum.
+  let start = 8;
+  while (start < png.length) {
+    const end = start + png.readUInt32BE(start) + 12;
+    if (png.toString('latin1', start + 4, start + 8) === 'pHYs') {
+      return Buffer.concat([png.subarray(0, start), png.subarray(end)]);
+    }
+    start = end;
+  }
+  return png;
+}
+
 async function rebuild(file: string): Promise<Sanitized> {
   // Both from one open file, so a replacement cannot come between them.
   const opened = await fs.promises.open(file);
@@ -187,12 +201,13 @@ async function rebuild(file: string): Promise<Sanitized> {
   if (hasAlpha)
     transformer = transformer.composite([{ input: CLEAR_PIXEL, tile: true }]);
 
-  const body = await encode(
+  const encoded = await encode(
     transformer.resize(MAX_EDGE, MAX_EDGE, {
       fit: 'inside',
       withoutEnlargement: true,
     }),
   ).toBuffer();
+  const body = format === 'png' ? dropResolution(encoded) : encoded;
 
   return { body, contentType, version };
 }

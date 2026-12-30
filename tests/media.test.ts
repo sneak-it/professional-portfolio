@@ -145,6 +145,24 @@ void test('sanitize clears colors hidden under transparency', async () => {
   }
 });
 
+void test('sanitize drops the resolution of a PNG', async () => {
+  const sanitizedAt = async (density: number) => {
+    const original = await sharp({
+      create: { width: 60, height: 40, channels: 3, background: '#c33' },
+    })
+      .withDensity(density)
+      .png()
+      .toBuffer();
+    assert.equal((await sharp(original).metadata()).density, density);
+    return (await sanitize(scratch(`${density}.png`, original))).body;
+  };
+  const body = await sanitizedAt(217);
+  assert.equal(body.includes('pHYs'), false);
+  assert.ok(body.equals(await sanitizedAt(314)));
+  // Still a whole image.
+  assert.equal((await sharp(body).stats()).channels[0]?.mean, 204);
+});
+
 void test('sanitize cleans an SVG, whatever its file is called', async () => {
   const svg = (inner: string) =>
     `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">${inner}<rect width="10" height="10"/></svg>`;
