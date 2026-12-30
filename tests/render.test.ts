@@ -6,6 +6,7 @@ import path from 'node:path';
 import test, { after, type TestContext } from 'node:test';
 import { createElement, type ElementType, type ReactNode } from 'react';
 import { prerender } from 'react-dom/static';
+import sharp from 'sharp';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'render-'));
 after(() => {
@@ -222,14 +223,16 @@ void test('a draft preview asks search engines to skip it', async () => {
   }
 });
 
-void test('a body in use stays compiled when many others are read', async () => {
+void test('a body in use stays compiled, and one read once is let go', async () => {
   const read = (n: number) =>
     CachedMDX({ source: `Body ${n}`, file: 'blog/many.mdx' });
   const popular = await read(0);
-  for (let n = 1; n <= 200; n++) {
+  const once = await read(1);
+  for (let n = 2; n <= 200; n++) {
     await read(n);
     assert.equal(await read(0), popular, `recompiled after ${n} others`);
   }
+  assert.notEqual(await read(1), once);
 });
 
 void test('a link in a body is dropped or hardened, however it is written', async () => {
@@ -260,6 +263,31 @@ void test('an image from another site is left out', async () => {
     '<Figure src="https://a.com/x.png" alt="x" />',
   ]) {
     assert.doesNotMatch(await body(source), /<img/, source);
+  }
+});
+
+void test('a photo opens the lightbox, unless it is inside a link', async () => {
+  fs.mkdirSync(path.join(root, 'media'), { recursive: true });
+  await sharp({
+    create: { width: 9, height: 6, channels: 3, background: '#c33' },
+  }).toFile(path.join(root, 'media/p.jpg'));
+  const figure = '<Figure src="/media/p.jpg" alt="x" />';
+  const image = '<img src="/media/p.jpg" alt="x" />';
+
+  for (const [source, opens] of [
+    ['![x](/media/p.jpg)', true],
+    [image, true],
+    [figure, true],
+    ['[![x](/media/p.jpg)](/about)', false],
+    ['[*![x](/media/p.jpg)*](https://a.com)', false],
+    [`<a href="/about">${image}</a>`, false],
+    [`<a href="/about">${figure}</a>`, false],
+  ] as const) {
+    const page = await body(source);
+    assert.match(page, /<img/, source);
+    // One link each: the photo's own, or the one around it.
+    assert.equal(page.match(/<a /g)?.length, 1, source);
+    assert.equal(page.includes('data-lightbox'), opens, source);
   }
 });
 

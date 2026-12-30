@@ -72,8 +72,11 @@ void test('about skills and interests keep only well-formed entries', () => {
 });
 
 void test('a blog image that is not text is dropped', () => {
-  const [post] = getAllPostMeta();
-  assert.equal(post?.meta.image, undefined);
+  const posts = getAllPostMeta();
+  assert.deepEqual(
+    posts.map(({ slug, meta }) => [slug, meta.image]),
+    [['post', undefined]],
+  );
 });
 
 void test('check:content names each slip', () => {

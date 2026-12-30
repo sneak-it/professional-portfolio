@@ -1,5 +1,5 @@
 name: 'Start image'
-description: 'Start an image with docker-compose.yml, wait until it is healthy, and request a page, an optimized image and a brand image.'
+description: 'Start an image with docker-compose.yml, wait until it is healthy, and check a page, an optimized image, an SVG, the share card and a deleted image.'
 
 inputs:
   image-ref:
@@ -26,10 +26,26 @@ runs:
         [ -z "$blocked" ]
 
         # Next.js sends the original PNG with a 200 when it cannot optimize, so check the type.
-        type=$(curl -fsS -m 30 -o /dev/null -w '%{content_type}' -H 'Accept: image/webp' \
-          'http://127.0.0.1:3000/_next/image?url=/media/images/blog/cover-demo.png&w=640&q=75')
+        optimized='http://127.0.0.1:3000/_next/image?url=/media/images/blog/cover-demo.png&w=640&q=75'
+        type=$(curl -fsS -m 30 -o /dev/null -w '%{content_type}' -H 'Accept: image/webp' "$optimized")
         echo "Optimized image: $type"
         [ "$type" = image/webp ]
 
-        curl -fsS -m 30 -o /dev/null -w 'Brand image: %{content_type}\n' \
-          http://127.0.0.1:3000/brand/opengraph-image
+        type=$(curl -fsS -m 30 -o /dev/null -w '%{content_type}' http://127.0.0.1:3000/media/images/blog/inline-demo.svg)
+        echo "SVG: $type"
+        [ "$type" = image/svg+xml ]
+
+        type=$(curl -fsS -m 30 -o /dev/null -w '%{content_type}' http://127.0.0.1:3000/brand/opengraph-image)
+        echo "Share card: $type"
+        [ "$type" = image/png ]
+
+        # The resized copy is still stored, but must not be sent.
+        rm media/images/blog/cover-demo.png
+        status=$(curl -sS -m 30 -o /dev/null -w '%{http_code}' -H 'Accept: image/webp' "$optimized")
+        echo "Deleted image: $status"
+        [ "$status" = 404 ]
+
+        # Images are still sent when they cannot be stored or an SVG cannot be cleaned.
+        problems=$(docker logs professional-portfolio 2>&1 | grep -F '[media]' || true)
+        echo "Image problems: ${problems:-none}"
+        [ -z "$problems" ]

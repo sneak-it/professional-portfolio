@@ -1,7 +1,7 @@
 import fs from 'fs';
 import sharp from 'sharp';
 import { mediaFilePath } from './image-src.ts';
-import { MAX_EDGE, isOpaque } from './media.ts';
+import { MAX_EDGE, checkPhoto, isOpaque } from './media.ts';
 
 /**
  * Server-only: a dimension read memoized by (path, mtime). The gallery scan and
@@ -18,6 +18,8 @@ interface Measured extends Size {
   ctimeMs: number;
   // Set by measureCover on first use.
   opaque?: boolean;
+  // Set by photoDimensions on first use.
+  opens?: true;
 }
 
 const dimensionCache = new Map<string, Measured>();
@@ -60,6 +62,14 @@ async function measure(imagePath: string): Promise<Measured> {
   }
   dimensionCache.set(imagePath, entry);
   return entry;
+}
+
+/** `imageDimensions`, but throws on a photo that is damaged past its header. */
+export async function photoDimensions(file: string): Promise<Size> {
+  const m = await measure(file);
+  if (!m.opens) await checkPhoto(file);
+  m.opens = true;
+  return { width: m.width, height: m.height };
 }
 
 /**

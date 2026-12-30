@@ -172,7 +172,7 @@ void test('links, images and charts that work raise nothing', () => {
       about: '---\nskills:\n  - { name: S, icon: ops, items: [a] }\n---\n',
       portfolio:
         "---\nsections:\n  photography:\n    note: '[x](/contact)'\n---\n",
-      'blog/post': `${POST}## Two words
+      'blog/post': `---\ntitle: 'T'\ndate: '2024-01-01'\ntags: [X]\n---\n## Two words
 
 [a](#two-words) [b](#top) [c](/blog/draft#any) [d](draft) [e](/blog?tag=x)
 [f](/portfolio/open-source/) [g](/portfolio/open-source/app) [h](/feed.xml)

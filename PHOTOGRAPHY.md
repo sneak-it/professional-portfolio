@@ -201,13 +201,13 @@ npm test                # includes the two guards below
 Two tests in [tests/media.test.ts](tests/media.test.ts) exist to keep the guarantee true
 rather than merely documented:
 
-- **Nothing image-shaped in `public/`.** That directory *is* served verbatim by Next, so a
-  photo there would bypass stripping entirely. Putting one there fails the build.
+- **Nothing in `public/`.** That directory *is* served verbatim by Next, so a photo there
+  would bypass stripping entirely. Any file there but `.gitkeep` fails the test.
 - **No committed image carries metadata.** `media/portfolio/` is gitignored, but anything
   else under `media/` can still be committed, a blog cover for instance. Stripping on the
   way out does not help if the original is also downloadable from the repository.
 
-If the second one fails, strip that file before committing it.
+If the second one fails, strip that file and `git add` it again: the test reads the staged copy.
 
 ## Replacing and removing
 
@@ -227,7 +227,7 @@ immediately, give the file a new name, and update `coverImage` if it named the o
 | --- | --- |
 | Gallery 404s | No MDX file at `content/portfolio/photography/<slug>.mdx`, one with a space, an accent or a dot in its name, or one with no readable `title`, often because a `---` line is missing or mistyped. The server log names the file |
 | "No images in this gallery yet" | Folder missing, empty, or named differently from the MDX file |
-| One photo missing from an otherwise fine gallery | Unsupported extension (`.heic`, `.tif`, `.raw`, `.dng`), or an unreadable file. The server logs `Error reading image dimensions for …` |
+| One photo missing from an otherwise fine gallery | Unsupported extension (`.heic`, `.tif`, `.raw`, `.dng`), or a file that is damaged or cannot be read, which the gallery's card still counts. The server logs `Error reading image …` |
 | A photo answers 503 | The server could not read the file, for example because of its permissions or a disk problem. The log names the file and the error: `[media] cannot send …: EACCES` |
 | Listing card shows a gradient instead of a photo | The folder is empty, or the cover photo is damaged. `npm run check:content` reports a damaged `coverImage`, but not a damaged first photo |
 | Photo appears sideways | Report it. Orientation is applied server-side, so this would be a bug rather than a metadata problem |

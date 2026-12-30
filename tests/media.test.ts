@@ -1,12 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
 import { imageDimensions } from '../lib/image.ts';
-import { limiter, sanitize, sanitizeCached } from '../lib/media.ts';
+import {
+  checkPhoto,
+  fileVersion,
+  limiter,
+  sanitize,
+  sanitizeCached,
+} from '../lib/media.ts';
 import { replaceKeepingTime } from './replace-file.ts';
 
 /** The EXIF guarantee, asserted rather than documented. */
@@ -146,6 +153,24 @@ void test('sanitize clears colors hidden under transparency', async () => {
     const { body } = await sanitize(scratch(name, original));
     const { body: expected } = await sanitize(scratch(name, control));
     assert.ok(body.equals(expected), `${name} still hides a color`);
+
+    // What shows still shows, and what is transparent stays so, in both frames.
+    const pixels = await sharp(body, { animated: true }).raw().toBuffer();
+    for (const [top, red] of [
+      [0, 200],
+      [400, 90],
+    ] as const) {
+      const at = (left: number) => {
+        const start = ((top + 200) * 600 + left) * 4;
+        return [...pixels.subarray(start, start + 4)];
+      };
+      const shown = at(50);
+      assert.ok(
+        [red, 60, 60, 255].every((v, i) => Math.abs(v - (shown[i] ?? 0)) < 6),
+        `${name}: ${shown.join()} shows at ${top}`,
+      );
+      assert.equal(at(300)[3], 0, `${name}: not transparent at ${top}`);
+    }
   }
 });
 
@@ -208,20 +233,12 @@ function filesIn(dir: string): string[] {
     .map((e) => path.join(e.parentPath, e.name));
 }
 
-void test('public/ holds no images, because Next serves it verbatim', async () => {
-  for (const file of filesIn(path.join(process.cwd(), 'public'))) {
-    const decodable = await sharp(file)
-      .metadata()
-      .then(
-        () => true,
-        () => false,
-      );
-    assert.equal(
-      decodable,
-      false,
-      `${file} is an image in public/, which is served without stripping. Move it to media/.`,
-    );
-  }
+void test('public/ holds nothing, because Next serves it verbatim', () => {
+  assert.deepEqual(
+    fs.readdirSync('public'),
+    ['.gitkeep'],
+    'public/ is served without stripping. Move images to media/.',
+  );
 });
 
 void test('no committed image carries metadata into git history', async (t) => {
@@ -238,7 +255,12 @@ void test('no committed image carries metadata into git history', async (t) => {
   }
 
   for (const file of tracked) {
-    const meta = await sharp(file)
+    // As staged, which is what a commit takes, not as it is on disk.
+    const staged = execFileSync('git', ['show', `:./${file}`], {
+      maxBuffer: Infinity,
+    });
+    if (staged.length === 0) continue;
+    const meta = await sharp(staged)
       .metadata()
       .catch(() => null);
     if (meta === null) continue; // not an image
@@ -372,6 +394,36 @@ void test('sanitizeCached still serves stripped bytes when the cache is unwritab
     logged.mock.calls[0]?.arguments.join(' ') ?? '',
     /unwritable\.jpg": ENOTDIR/,
   );
+});
+
+void test('checkPhoto refuses a photo damaged past its header, unless a copy is stored', async () => {
+  const cacheDir = path.join(tmp, 'cache-check');
+  // Two frames of 60x60 that do not compress away.
+  const busy = Buffer.alloc(60 * 120 * 3).map((_, i) => (i * i) % 251);
+  const frames = sharp(busy, {
+    raw: { width: 60, height: 120, channels: 3, pageHeight: 60 },
+  });
+  const jpg = await frames.clone().jpeg().toBuffer();
+  const gif = await frames.clone().gif().toBuffer();
+  await checkPhoto(scratch('whole.jpg', jpg), cacheDir);
+  await checkPhoto(scratch('whole.gif', gif), cacheDir);
+
+  for (const [name, bytes] of [
+    ['cut.jpg', jpg.subarray(0, jpg.length >> 1)],
+    // Only the second frame.
+    ['late.gif', gif.fill(0x5a, gif.length - 400, gif.length - 200)],
+  ] as const) {
+    const file = scratch(name, bytes);
+    assert.equal((await imageDimensions(file)).width, 60, name);
+    await assert.rejects(sanitize(file), name);
+    await assert.rejects(checkPhoto(file, cacheDir), name);
+
+    const dir = createHash('sha256').update(file).digest('hex');
+    fs.mkdirSync(path.join(cacheDir, dir), { recursive: true });
+    const copy = `${fileVersion(fs.statSync(file))}.jpeg`;
+    fs.writeFileSync(path.join(cacheDir, dir, copy), '');
+    await checkPhoto(file, cacheDir);
+  }
 });
 
 test.after(() => {

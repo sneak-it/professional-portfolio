@@ -212,21 +212,24 @@ void test('gallery photos are in order, described, and less any that is damaged'
   const photo = await sharp({
     create: { width: 9, height: 6, channels: 3, background: '#c33' },
   })
-    .jpeg()
+    .png({ compressionLevel: 0 })
     .toBuffer();
   for (const n of [10, 2, 3]) {
     fs.writeFileSync(path.join(photos, `IMG_${n}.jpg`), photo);
   }
   fs.writeFileSync(path.join(photos, 'IMG_1.jpg'), 'not a photo');
+  // Its header is intact, as after an interrupted copy.
+  fs.writeFileSync(path.join(photos, 'IMG_4.jpg'), photo.subarray(0, -80));
 
-  const images = (await getPhotographyGallery('walk'))?.images ?? [];
+  const gallery = await getPhotographyGallery('walk');
+  assert.match(gallery?.coverImage ?? '', /IMG_2\.jpg$/);
   assert.deepEqual(
-    images.map(({ id, alt }) => [id, alt]),
+    gallery?.images.map(({ id, alt }) => [id, alt]),
     [
       ['IMG_2.jpg', 'Fog'],
       ['IMG_3.jpg', 'Walk, photo 2 of 3'],
       ['IMG_10.jpg', 'Walk, photo 3 of 3'],
     ],
   );
-  assert.equal(logged.mock.callCount(), 1);
+  assert.equal(logged.mock.callCount(), 2);
 });

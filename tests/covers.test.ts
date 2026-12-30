@@ -168,7 +168,8 @@ for (const name of ['good', ...Object.keys(BROKEN)]) {
 
   const bytes = BROKEN[name];
   if (!bytes) continue;
-  void test(`a gallery whose first photo is ${name}`, async () => {
+  void test(`a gallery whose first photo is ${name}`, async (t) => {
+    t.mock.method(console, 'error', () => undefined);
     fs.rmSync(path.join(root, 'content'), { recursive: true, force: true });
     const dir = `portfolio/photography`;
     write(`content/${dir}/${name}.mdx`, `---\n${META}---\n`);
@@ -178,6 +179,17 @@ for (const name of ['good', ...Object.keys(BROKEN)]) {
     });
     assert.ok(out.includes(GRADIENT));
     assert.ok(!out.includes('first.jpg'));
+
+    // Not among the photos, nor in the structured data.
+    write(`media/${dir}/${name}/second.jpg`, photo);
+    const page = await html('portfolio/[section]/[slug]/page', {
+      section: 'photography',
+      slug: name,
+    });
+    assert.ok(!page.includes('first.jpg'));
+    assert.equal(page.match(/"@type":"ImageObject"/g)?.length, 1);
+    assert.equal(page.match(/aria-label="View image: /g)?.length, 1);
+    assert.ok(page.includes('second.jpg'));
   });
 }
 

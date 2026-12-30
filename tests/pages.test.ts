@@ -7,6 +7,7 @@ import test, { after } from 'node:test';
 import type { Metadata } from 'next';
 import { createElement, type ElementType } from 'react';
 import { prerender } from 'react-dom/static';
+import sharp from 'sharp';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pages-'));
 after(() => {
@@ -189,4 +190,13 @@ void test('a scheduled post is published when its day comes, without a restart',
 void test('robots.txt names the sitemap of this site', async () => {
   const { default: robots } = await import('../app/robots.ts');
   assert.equal(robots().sitemap, 'https://site.example/sitemap.xml');
+});
+
+void test('the share card has the size that pages give for it', async () => {
+  const { GET } = await import('../app/brand/opengraph-image/route.tsx');
+  const card = await sharp(await (await GET()).bytes()).metadata();
+  const { openGraph } = await metadata('blog/page', {});
+  const [image] = [openGraph?.images].flat();
+  assert.ok(image && typeof image === 'object' && 'width' in image);
+  assert.deepEqual([image.width, image.height], [card.width, card.height]);
 });

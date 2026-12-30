@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { imageDimensions, loadableCover } from './image.ts';
+import { loadableCover, photoDimensions } from './image.ts';
 import { mediaDir, mediaFilePath } from './image-src.ts';
 import {
   contentDir,
@@ -250,12 +250,12 @@ async function scanImages(
 ): Promise<PortfolioImage[]> {
   const imagesDir = path.join(mediaPhotographyDirectory, slug);
 
-  // `Promise.all` keeps the readdir order; an unreadable file drops out.
+  // `Promise.all` keeps the readdir order; a photo that cannot be opened drops out.
   const scanned = await Promise.all(
     listGalleryImageFiles(slug).map(async (file) => {
       const imagePath = path.join(imagesDir, file);
       try {
-        const { width, height } = await imageDimensions(imagePath);
+        const { width, height } = await photoDimensions(imagePath);
         return {
           id: file,
           src: photoSrc(slug, file),
@@ -266,7 +266,7 @@ async function scanImages(
           height,
         };
       } catch (e) {
-        console.error(`Error reading image dimensions for ${imagePath}`, e);
+        console.error(`Error reading image ${imagePath}`, e);
         return null;
       }
     }),
@@ -290,8 +290,7 @@ export async function getPhotographyGallery(
     }),
   );
   const coverImage =
-    (await loadableCover(text(data.coverImage, ''))) ||
-    (await loadableCover(images[0]?.src));
+    (await loadableCover(text(data.coverImage, ''))) || (images[0]?.src ?? '');
 
   return {
     section: 'photography',
@@ -306,8 +305,8 @@ export async function getPhotographyGallery(
 }
 
 /**
- * Gallery listing: one readdir per gallery, no image headers. Also feeds the
- * hub via `getSectionSummaries`.
+ * Gallery listing: one readdir per gallery, and no photo is opened, so the count
+ * includes damaged ones. Also feeds the hub via `getSectionSummaries`.
  */
 export function getPhotographyGalleries(): GallerySummary[] {
   return listMdxFiles(sectionDir('photography'), ENTRY)

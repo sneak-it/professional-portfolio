@@ -74,7 +74,7 @@ export function sanitize(file: string): Promise<Sanitized> {
 export function isOpaque(file: string): Promise<boolean> {
   // A 256 px copy: about a seventh of the time and a third of the memory.
   return slot(async () => {
-    const small = await sharp(file)
+    const small = await sharp(file, { animated: true })
       .resize(256, 256, { fit: 'inside' })
       .png()
       .toBuffer();
@@ -101,6 +101,29 @@ export function fileVersion({ size, mtimeMs, ctimeMs }: fs.Stats): string {
     .digest('base64url');
 }
 
+/** Where the stored copies of a file are, and which one is of this version. */
+async function storedCopies(file: string, stat: fs.Stats, cacheDir: string) {
+  // A runtime folder, not a build input: the ignores keep it out of the trace.
+  const dir = path.join(
+    /*turbopackIgnore: true*/ cacheDir,
+    createHash('sha256').update(file).digest('hex'),
+  );
+  const version = fileVersion(stat);
+  const names = await fs.promises.readdir(dir).catch((): string[] => []);
+  const hit = names.find((name) => name.startsWith(`${version}.`));
+  return { dir, version, names, hit };
+}
+
+/** Throws on a photo that cannot be served. One with a stored copy can be. */
+export async function checkPhoto(
+  file: string,
+  cacheDir = CACHE_DIR,
+): Promise<void> {
+  const stat = await fs.promises.stat(file);
+  const { hit } = await storedCopies(file, stat, cacheDir);
+  if (!hit) await isOpaque(file);
+}
+
 /**
  * `sanitize`, stored so each version is rebuilt once and replaces the last.
  * ponytail: copies of deleted or renamed files stay until the volume is wiped.
@@ -110,15 +133,8 @@ export async function sanitizeCached(
   stat: fs.Stats,
   cacheDir = CACHE_DIR,
 ): Promise<Sanitized> {
-  // A runtime folder, not a build input: the ignores keep it out of the trace.
-  const dir = path.join(
-    /*turbopackIgnore: true*/ cacheDir,
-    createHash('sha256').update(file).digest('hex'),
-  );
+  const { dir, version, names, hit } = await storedCopies(file, stat, cacheDir);
   const at = (name: string) => path.join(/*turbopackIgnore: true*/ dir, name);
-  const version = fileVersion(stat);
-  const names = await fs.promises.readdir(dir).catch((): string[] => []);
-  const hit = names.find((name) => name.startsWith(`${version}.`));
   if (hit) {
     // Null when a request for a newer version of the file has just replaced it.
     const body = await fs.promises.readFile(at(hit)).catch(() => null);
