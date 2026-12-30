@@ -4,8 +4,9 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import test, { after } from 'node:test';
+import test, { after, type TestContext } from 'node:test';
 import type { Metadata } from 'next';
+import { NextRequest } from 'next/server.js';
 import { createElement, type ElementType } from 'react';
 import { prerender } from 'react-dom/static';
 import sharp from 'sharp';
@@ -19,15 +20,19 @@ process.env.MEDIA_NAME_KEY = 'test key';
 process.env.CONTENT_DIR = path.join(root, 'content');
 process.env.MEDIA_DIR = path.join(root, 'media');
 process.env.SITE_AVATAR_URL = '/media/images/PRIVATE-me.jpg';
+process.env.SITE_URL = 'https://site.example';
 // The photo route stores its copies under the working directory.
 process.chdir(root);
 
 const { GET } = await import('../app/media/[...path]/route.ts');
+const { CachedMDX } = await import('../components/MDXComponents.tsx');
 const { isMissing, publicName, publicSrc } =
   await import('../lib/image-src.ts');
 const { personJsonLd } = await import('../lib/jsonld.ts');
-const { getPhotographyGalleries, getPhotographyGallery } =
+const { getPostBySlug } = await import('../lib/mdx.ts');
+const { getPhotographyGalleries, getPhotographyGallery, getProjectItem } =
   await import('../lib/portfolio.ts');
+const { proxy } = await import('../proxy.ts');
 
 function write(name: string, body: string | Buffer) {
   const file = path.join(root, name);
@@ -60,7 +65,9 @@ for (const typed of TYPED) {
 }
 write('media/images/avatar-placeholder.png', await image.png().toBuffer());
 
-const BODY = `![a](${cover}) [b](${cover}) ![c](${drawing})
+const BODY = `![a](${cover}) [b](${cover}) ![c](${drawing}) https://site.example${cover}
+
+## https://site.example${cover}
 
 <img src="${project}" alt="d" /> <a href="${project}">e</a>
 
@@ -95,23 +102,244 @@ void test('a public name comes from the file name and the key alone', () => {
   // Written out: another result would change the address of every image.
   assert.equal(publicName('IMG_2.jpg'), '165b523e052663e3cc52.jpg');
   assert.match(publicName('Oak Street.JPG'), /^[0-9a-f]{20}\.jpg$/);
+  // Only the ending of an image is kept: any other may be part of the name.
+  assert.match(publicName('St. PRIVATE'), /^[0-9a-f]{20}$/);
 });
 
 void test('an image opens by its public name only, wherever it is', async () => {
   for (const typed of TYPED) {
     const address = publicSrc(typed);
     assert.doesNotMatch(address, /PRIVATE/);
-    assert.equal(publicSrc(address), address);
     assert.equal(await get(address), 200, typed);
     assert.equal(await get(typed), 404, typed);
     // What the proxy asks, so the optimizer sends no stored copy either.
     assert.equal(await isMissing(address), false, typed);
     assert.equal(await isMissing(typed), true, typed);
   }
-  for (const nothing of [`${TRIP}/none.jpg`, '/media/none/a.jpg', '/media']) {
-    assert.equal(publicSrc(nothing), nothing);
-    assert.equal(await get(nothing), 404, nothing);
+  for (const typed of [`${TRIP}/PRIVATE-gone.jpg`, '/media/none/PRIVATE.jpg']) {
+    const address = publicSrc(typed);
+    assert.match(address, /^\/media\/[\w/]*\/[0-9a-f]{20}\.jpg$/);
+    for (const src of [typed, address]) {
+      assert.equal(await get(src), 404, src);
+      assert.equal(await isMissing(src), true, src);
+    }
   }
+  assert.equal(publicSrc('/media'), '/media');
+});
+
+void test('an address is published by where it leads, not by its spelling', () => {
+  const address = publicSrc(cover);
+  for (const [typed, page] of [
+    ['../media/images/blog/PRIVATE-cover.png', '/blog/post'],
+    ['../../media/images/blog/PRIVATE-cover.png', '/portfolio/open-source/app'],
+    ['media/images/blog/PRIVATE-cover.png', '/'],
+    ['https://site.example/media/images/blog/PRIVATE-cover.png', '/'],
+    ['//site.example/media/images/blog/PRIVATE-cover.png', '/'],
+    ['/media/images/./blog/%50RIVATE-cover.png', '/'],
+    ['/media/images/blog/PRIVATE-cover.png?PRIVATE', '/'],
+  ] as const) {
+    assert.equal(publicSrc(typed, page), address, typed);
+  }
+  assert.equal(publicSrc(`${cover}#view`), `${address}#view`);
+
+  // A bare `#`, `?` or `%` in a file name ends the address, or breaks it.
+  for (const typed of [
+    '/media/St. PRIVATE #1 PRIVATE.jpg',
+    '/media/St. PRIVATE? PRIVATE.jpg',
+    '/media/PRIVATE 100%.jpg',
+    '/media/a.PRIVATE',
+    // Leads nowhere, yet shows the name.
+    'media/images/PRIVATE.jpg',
+  ]) {
+    assert.doesNotMatch(publicSrc(typed, '/blog/post'), /PRIVATE/, typed);
+  }
+  for (const other of [
+    'https://other.example/media/logo.png',
+    '//other.example/media/logo.png',
+    '/blog/post',
+    '#top',
+    'mailto:a@b.c',
+    '',
+  ]) {
+    assert.equal(publicSrc(other, '/blog/post'), other);
+  }
+});
+
+const optimize = async (src: string) => {
+  const query = `w=640&q=75&url=${encodeURIComponent(src)}`;
+  return (await proxy(new NextRequest(`https://n/_next/image?${query}`)))
+    .status;
+};
+/** What the photo route and the optimizer answer. */
+const both = async (src: string) => [await get(src), await optimize(src)];
+
+void test('a real name opens nothing, even with its downloaded copy beside it', async () => {
+  const typed = '/media/copy/PRIVATE.png';
+  const address = publicSrc(typed);
+  write(typed, fs.readFileSync(path.join(root, cover)));
+  write(address, fs.readFileSync(path.join(root, cover)));
+  assert.deepEqual(await both(typed), [404, 404]);
+  assert.deepEqual(await both(address), [200, 200]);
+  // The copy is a file like any other, with a public name of its own.
+  assert.deepEqual(await both(publicSrc(address)), [200, 200]);
+});
+
+void test('a photo that is deleted, or replaced by a folder, is gone', async () => {
+  const typed = '/media/swap/PRIVATE.png';
+  const address = publicSrc(typed);
+  const file = path.join(root, typed);
+  write(typed, fs.readFileSync(path.join(root, cover)));
+  assert.deepEqual(await both(address), [200, 200]);
+  fs.rmSync(file);
+  assert.deepEqual(await both(address), [404, 404]);
+  fs.mkdirSync(file);
+  assert.deepEqual(await both(address), [404, 404]);
+  fs.rmdirSync(file);
+  write(typed, fs.readFileSync(path.join(root, cover)));
+  assert.deepEqual(await both(address), [200, 200]);
+  fs.rmSync(path.dirname(file), { recursive: true });
+  assert.deepEqual(await both(address), [404, 404]);
+});
+
+/** A folder that last changed long enough ago to be remembered. */
+function settled(t: TestContext) {
+  const { statSync } = fs;
+  t.mock.method(fs, 'statSync', (...args: Parameters<typeof statSync>) => {
+    const stat = statSync(...args);
+    if (stat?.isDirectory()) stat.ctimeMs = 1;
+    return stat;
+  });
+}
+
+void test('a folder that cannot be listed is an error, not a deletion', async (t) => {
+  const logged = t.mock.method(console, 'error', () => undefined);
+  write('media/locked/PRIVATE.png', fs.readFileSync(path.join(root, cover)));
+  const address = publicSrc('/media/locked/PRIVATE.png');
+  for (const code of ['EACCES', 'EIO']) {
+    const failing = t.mock.method(fs, 'readdirSync', () => {
+      throw Object.assign(new Error(code), { code, syscall: 'scandir' });
+    });
+    assert.deepEqual(await both(address), [503, 200], code);
+    failing.mock.restore();
+  }
+  assert.equal(logged.mock.callCount(), 2);
+  assert.deepEqual(await both(address), [200, 200]);
+});
+
+void test('a folder is listed once, until it or the key changes', async (t) => {
+  settled(t);
+  write('media/warm/PRIVATE.png', fs.readFileSync(path.join(root, cover)));
+  const address = publicSrc('/media/warm/PRIVATE.png');
+  const listed = t.mock.method(fs, 'readdirSync');
+  for (let i = 0; i < 5; i++) {
+    assert.deepEqual(await both(address), [200, 200]);
+    assert.equal(await get('/media/warm/none.png'), 404);
+  }
+  assert.equal(listed.mock.callCount(), 1);
+
+  process.env.MEDIA_NAME_KEY = 'other key';
+  t.after(() => {
+    process.env.MEDIA_NAME_KEY = 'test key';
+  });
+  assert.equal(await get(address), 404);
+  assert.equal(await get(publicSrc('/media/warm/PRIVATE.png')), 200);
+  assert.equal(listed.mock.callCount(), 2);
+});
+
+const show = async (source: string, page = '/blog/post') => {
+  const file = 'blog/shown.mdx';
+  const { prelude } = await prerender(
+    createElement(CachedMDX, { source, file, page }),
+  );
+  return new Response(prelude).text();
+};
+
+void test('no way of writing an image shows its file name', async () => {
+  const gone = '/media/images/blog/PRIVATE-gone.jpg';
+  const full = `https://site.example${cover}`;
+  const address = publicSrc(cover);
+  for (const [source, shown] of [
+    [`![a](${gone})`, publicSrc(gone)],
+    [`<Figure src="${gone}" alt="a" />`, publicSrc(gone)],
+    [`[a](${gone})`, publicSrc(gone)],
+    [`[a](${cover}#view)`, `${address}#view`],
+    [`[a](..${cover})`, address],
+    [`![a](..${cover})`, encodeURIComponent(address)],
+    [`[a](${full})`, address],
+    [`<a href="${full}">a</a>`, address],
+    // The link text is the address too.
+    [full, `>${address}<`],
+    [`[a][ref]\n\n[ref]: ${cover}`, address],
+    [`<img src="${drawing}" srcSet="${cover} 2x" />`, publicSrc(drawing)],
+    [`<Figure src="${drawing}" srcSet="${cover} 2x" />`, publicSrc(drawing)],
+    [`<picture><source srcSet="${cover} 1x, ${ten} 2x" /></picture>`, ''],
+    [`<video poster="${cover}" />`, '<video'],
+    [`<div data-x="${cover}">a</div>`, '<div>a'],
+    [`<div data-x='{"src":"${cover}"}'>a</div>`, '<div>a'],
+    [`<div data-x="src=..${cover}">a</div>`, '<div>a'],
+    [`<div data-x="src:${cover}">a</div>`, '<div>a'],
+    [`<div data-x="${encodeURIComponent(cover)}">a</div>`, '<div>a'],
+    [`<div data-x="https://a.example/b,${cover}">a</div>`, '<div>a'],
+    [`<p data-x="/media/images/PRIVATE drawing.svg">a</p>`, '<p>a'],
+    [`<a href="/about" data-x="${full}">a</a>`, 'href="/about"'],
+    [`![a](${cover} "${cover}")`, encodeURIComponent(address)],
+    // Written without its first slash, so it leads nowhere.
+    [`[a](${cover.slice(1)})`, '<p>a</p>'],
+    [`[a](/_next/image?url=${encodeURIComponent(cover)}&w=640&q=75)`, '>a<'],
+    [`![a](/_next/image?url=${cover}&w=640&q=75)`, '<p>'],
+  ] as const) {
+    const out = await show(source);
+    assert.doesNotMatch(out, /PRIVATE/, source);
+    assert.ok(out.includes(shown), `${source}: ${out}`);
+  }
+});
+
+void test('what is not an image of this site stays as written', async () => {
+  const logo = 'https://other.example/media/logo.png';
+  assert.ok((await show(`[a](${logo})`)).includes(`href="${logo}"`));
+  for (const text of [
+    logo,
+    'https://other.example:8080/media/logo.png',
+    'A wall of social media/press cards. Taken in May.',
+    'multimedia/a.png',
+  ]) {
+    assert.ok((await show(`<p title="${text}">a</p>`)).includes(text), text);
+  }
+  assert.doesNotMatch(await show(`![a](${logo})`), /<img/);
+  // Text for the reader, here a diagram's own source.
+  const chart = '```mermaid\nflowchart LR\n  a["/media/x.jpg"] --> b\n```';
+  assert.match(await show(chart), /<svg/);
+});
+
+void test('one text on two pages leads to the right place from each', async () => {
+  const source = '[a](../media/images/blog/PRIVATE-cover.png)';
+  for (let i = 0; i < 2; i++) {
+    const near = await show(source, '/portfolio/photography');
+    assert.ok(near.includes(`href="${publicSrc(cover)}"`), near);
+    // One folder deeper, the same address leads to no image.
+    const deep = await show(source, '/portfolio/photography/trip');
+    assert.equal(deep, '<p>a</p>');
+  }
+});
+
+void test('a project button hides the name too', () => {
+  const link = (href: string) => {
+    write(
+      'content/portfolio/open-source/button.mdx',
+      `---\ntitle: T\nlink: '${href}'\ngithub: '${href}'\n---\n`,
+    );
+    const item = getProjectItem('open-source', 'button');
+    fs.rmSync(path.join(root, 'content/portfolio/open-source/button.mdx'));
+    assert.equal(item?.github, item?.link);
+    return item?.link;
+  };
+  assert.equal(link(`https://site.example${cover}#a`), `${publicSrc(cover)}#a`);
+  assert.equal(link(`../..${cover}`), publicSrc(cover));
+  assert.equal(link(cover.slice(1)), undefined);
+  assert.equal(
+    link('https://github.com/a/media/b'),
+    'https://github.com/a/media/b',
+  );
 });
 
 void test('a gallery keeps its cover, order and alt text under public names', async () => {
@@ -168,13 +396,28 @@ void test('no page gives a file name, however the image got there', async () => 
       (await new Response(prelude).text()) +
       JSON.stringify((await generateMetadata?.(props)) ?? '');
     const where = `${page} ${JSON.stringify(params)}`;
-    assert.doesNotMatch(out, /PRIVATE/, where);
+    // Any case, since a heading's id is in lowercase.
+    assert.doesNotMatch(out, /private/i, where);
     const shown = new Set(
       out.replaceAll('%2F', '/').match(/\/media\/[\w/-]*\/[0-9a-f]{20}\.\w+/g),
     );
     assert.equal(shown.size, count, `${where}: ${[...shown].join(' ')}`);
     for (const src of shown) assert.equal(await get(src), 200, src);
   }
+});
+
+void test('a summary, a contents list and the feed hide the name too', async () => {
+  const { GET: feed } = await import('../app/feed.xml/route.ts');
+  assert.doesNotMatch(await feed().text(), /private/i);
+  const post = getPostBySlug('post');
+  assert.ok(post);
+  assert.ok(post.meta.excerpt.includes(publicSrc(cover)), post.meta.excerpt);
+  assert.equal(post.headings[0]?.text, publicSrc(cover));
+  const ids = (await show(post.content)).matchAll(/<h2 id="([^"]*)"/g);
+  assert.deepEqual(
+    post.headings.map(({ id }) => id),
+    [...ids].map((m) => m[1]),
+  );
 });
 
 void test('the placeholder avatar is not published as a portrait', (t) => {
@@ -188,17 +431,54 @@ void test('the placeholder avatar is not published as a portrait', (t) => {
   assert.equal(personJsonLd().image, undefined);
 });
 
-void test('check:content takes file names, and reports one with no file', () => {
-  const run = () =>
-    spawnSync(process.execPath, [path.join(repo, 'scripts/check-content.ts')], {
-      encoding: 'utf8',
-    }).stderr;
-  assert.equal(run(), '');
+const checkContent = () =>
+  spawnSync(process.execPath, [path.join(repo, 'scripts/check-content.ts')], {
+    encoding: 'utf8',
+  }).stderr;
+
+void test('check:content takes file names, however they are written', () => {
+  const good = 'content/portfolio/open-source/good.mdx';
+  write(
+    good,
+    `---\ntitle: T\ndescription: D\ncoverImage: '../..${cover}'\nlink: 'https://site.example${cover}#a'\n---
+[a](../..${cover}) ![b](../..${cover}) ![c](https://site.example${cover})
+
+[d](https://site.example/about) <p data-x="https://other.example/media/x.png">e</p>
+`,
+  );
+  assert.equal(checkContent(), '');
+  fs.rmSync(path.join(root, good));
+});
+
+void test('check:content reports what the page leaves out to hide a name', () => {
   const bad = 'content/blog/bad.mdx';
   write(
     bad,
-    `---\ntitle: T\ndate: '2024-01-01'\nimage: '${TRIP}/none.jpg'\n---\n`,
+    `---\ntitle: T\ndate: '2024-01-01'\nimage: '${TRIP}/none.jpg'\n---
+[a](https://site.example/none) [b](https://site.example/media/none.jpg)
+
+<img src="${drawing}" alt="c" srcSet="${cover} 2x" />
+
+<video poster="..${cover}" />
+
+<div data-x='{"src":"${cover}"}'>d</div>
+`,
   );
-  assert.match(run(), /none\.jpg" has no file under media/);
+  const why = 'would show the file name of an image, so the page leaves it out';
+  assert.deepEqual(
+    checkContent()
+      .split('\n')
+      .filter((line) => line.startsWith('  '))
+      .map((line) => line.replace(`  ${path.join(root, bad)}: `, ''))
+      .sort(),
+    [
+      `body data-x "{"src":"${cover}"}" ${why}`,
+      'body link "https://site.example/media/none.jpg" leads to no page or file here',
+      'body link "https://site.example/none" leads to no page or file here',
+      `body poster "..${cover}" ${why}`,
+      `body srcSet "${cover} 2x" ${why}`,
+      `image "${TRIP}/none.jpg" has no file under media/`,
+    ],
+  );
   fs.rmSync(path.join(root, bad));
 });

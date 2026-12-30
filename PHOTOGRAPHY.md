@@ -38,6 +38,10 @@ and no longer opens under its own name.
 - **You keep using the file names.** Posts, covers, `alt`, and the order of a gallery go by
   the file on disk: write `![](/media/images/blog/boat.jpg)`, and the page shows the hidden
   name.
+- **Use images and links only.** The address of an image anywhere else in a tag, such as in
+  `srcSet`, `poster`, or `data-…`, is left out of the page. `npm run check:content` lists these.
+- **Your text is published as you write it**, so keep file names out of captions, alt text,
+  and posts.
 - **Keep the key** with your backups. The addresses stay the same across restarts, updates,
   and moves, but a new key changes all of them.
 - **Folder names stay public**, as in `/media/images/smith-wedding/`.

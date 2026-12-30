@@ -94,6 +94,7 @@ export default async function PortfolioItemPage({
             config.note ? (
               <CachedMDX
                 source={config.note}
+                page={path}
                 file="portfolio.mdx"
                 field={`sections.${config.slug}.note`}
               />
@@ -126,6 +127,7 @@ export default async function PortfolioItemPage({
           <div className="mt-8 flex flex-col gap-8">
             <CachedMDX
               source={project.content}
+              page={path}
               file={`portfolio/${project.section}/${project.slug}.mdx`}
               cards
             />

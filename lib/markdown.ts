@@ -3,6 +3,7 @@ import remarkMdx from 'remark-mdx';
 import remarkParse from 'remark-parse';
 import { unified } from 'unified';
 import { hardenRawHtml, type MdxJsxNode } from './harden.ts';
+import { publicText } from './image-src.ts';
 import { slugger } from './slug.ts';
 
 /**
@@ -84,6 +85,7 @@ const INLINE_PARENTS: ReadonlySet<string> = new Set([
 function textOf(node: MdNode): string {
   if (SILENT.has(node.type)) return '';
   if (node.type === 'break') return ' ';
+  if (node.type === 'text') return publicText(node.value ?? '');
   const gap = INLINE_PARENTS.has(node.type) ? '' : ' ';
   return node.value ?? (node.children ?? []).map(textOf).join(gap);
 }

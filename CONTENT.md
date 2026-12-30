@@ -163,9 +163,9 @@ Components available in the body: `<Callout type="note|tip|warn" title="…">`,
 `CoverImage`, `IconBadge`, `EmptyState`, `PostMeta`. Raw HTML is not a feature:
 `<script>`, `<iframe>`, `<input>` and friends are stripped, as are `style` attributes,
 images must be same-origin, links are limited to http/https/mailto. Show images
-with `![alt](/media/…)`, `<Figure>`, or `<img>`: once you
-[hide file names](PHOTOGRAPHY.md#hiding-file-names), an image in any other tag, such as
-`<source>`, does not load.
+with `![alt](/media/…)`, `<Figure>`, or `<img src>`: once you
+[hide file names](PHOTOGRAPHY.md#hiding-file-names), the address of an image in any other
+tag or attribute, such as `<source>` or `srcSet`, is left out of the page.
 
 Wrap two or more `<Figure>`s in `<FigureRow>` to show them side by side, in one row of
 equal columns. Add `cols="2"`, `cols="3"`, or `cols="4"` to wrap them into rows of that

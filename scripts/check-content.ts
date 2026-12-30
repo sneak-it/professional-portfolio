@@ -16,10 +16,17 @@ import {
 } from '../lib/content.ts';
 import { isSafeHref } from '../lib/href.ts';
 import { loadableCover } from '../lib/image.ts';
-import { mediaDir, mediaFilePath, publicSrc } from '../lib/image-src.ts';
+import { hasFile, mediaDir, ownUrl, publicSrc } from '../lib/image-src.ts';
 import { mdxPlugins, mdxProblem } from '../lib/mdx-plugins.ts';
 import { navLinks } from '../lib/nav.ts';
 import { PORTFOLIO_SECTIONS } from '../lib/portfolio.ts';
+import {
+  IMAGE_IN,
+  LINK_IN,
+  publicValue,
+  tagOf,
+  type BodyNode,
+} from '../lib/public-media.ts';
 import { NAME_RULE, safeSlug, slugify } from '../lib/slug.ts';
 
 interface Schema {
@@ -130,16 +137,23 @@ function checkText(file: string, key: string, value: unknown) {
 }
 
 /** An image the page would leave out or draw broken. */
-async function checkImage(file: string, label: string, src: string) {
-  const full = mediaFilePath(publicSrc(src));
-  if (full === null) {
+async function checkImage(
+  file: string,
+  label: string,
+  src: string,
+  page: string,
+) {
+  const address = publicSrc(src, page);
+  // Typed as they are, these end or break the address.
+  const bare = /[?#]|%(?![\da-f]{2})/i.test(src);
+  if (bare || !address.startsWith('/media/')) {
     error(
       file,
       `${label} "${src}" is not a site-relative media path (in a file name, write # as %23, ? as %3F, % as %25)`,
     );
-  } else if (!fs.existsSync(full)) {
+  } else if (!hasFile(address)) {
     error(file, `${label} "${src}" has no file under media/`);
-  } else if ((await loadableCover(src)) === '') {
+  } else if ((await loadableCover(address)) === '') {
     error(file, `${label} "${src}" is damaged or not an image`);
   }
 }
@@ -153,16 +167,12 @@ const PAGES = new Set<string>([
 
 function leadsSomewhere(pathname: string): boolean {
   const at = pathname.replace(/(.)\/$/, '$1');
-  const media = mediaFilePath(publicSrc(at));
-  if (media !== null) return fs.existsSync(media);
-  if (PAGES.has(at)) return true;
+  if (PAGES.has(at) || hasFile(publicSrc(at))) return true;
   return (
     /^\/(blog|portfolio\/[^/]+)\/[^/]+$/.test(at) &&
     fs.existsSync(contentDir(`${at.slice(1)}.mdx`))
   );
 }
-
-const HERE = 'https://relative.invalid';
 
 /** A link on the page at `page` that is dropped or dead. Other sites are not visited. */
 function checkLink(
@@ -180,42 +190,22 @@ function checkLink(
     );
     return;
   }
-  const { host, pathname, hash } = new URL(href, HERE + page);
-  if (host !== new URL(HERE).host) return;
+  const url = ownUrl(href, page);
+  if (url === null) return;
+  const { pathname, hash } = url;
   if (ids && hash && pathname === page) {
     if (!ids.has(hash.slice(1))) {
       error(file, `${at} matches no heading in this text`);
     }
   } else if (href === '' || !leadsSomewhere(pathname)) {
-    const hint = /^$|^\//.test(href) ? '' : ' (another site needs https://)';
+    const hint = /^$|^\/|^https?:/i.test(href)
+      ? ''
+      : ' (another site needs https://)';
     error(file, `${at} leads to no page or file here${hint}`);
   }
 }
 
-/** An element or component of a body, as its page builds it. */
-interface Node {
-  tagName?: string;
-  name?: string | null;
-  properties?: Record<string, unknown>;
-  attributes?: Array<{ name?: string; value?: unknown }>;
-  children?: Node[];
-}
-
-/** Where each element or component keeps its address. */
-const LINK_IN = new Map([
-  ['a', 'href'],
-  ['MdxRawLink', 'href'],
-  ['CoverCard', 'href'],
-]);
-const IMAGE_IN = new Map([
-  ['img', 'src'],
-  ['MdxRawImage', 'src'],
-  ['Figure', 'src'],
-  ['CoverImage', 'src'],
-  ['CoverCard', 'coverImage'],
-]);
-
-const propsOf = (node: Node): Record<string, unknown> =>
+const propsOf = (node: BodyNode): Record<string, unknown> =>
   node.properties ??
   Object.fromEntries<unknown>(
     (node.attributes ?? []).map(({ name = '', value }) => [
@@ -235,9 +225,10 @@ async function checkMdx(
   const ids = new Set(['top']);
   const links = new Set<string>();
   const images = new Set<string>();
-  const charts: Node[] = [];
-  const collect = (node: Node) => {
-    const tag = node.tagName ?? node.name ?? '';
+  const hidden = new Set<string>();
+  const charts: BodyNode[] = [];
+  const collect = (node: BodyNode) => {
+    const tag = tagOf(node);
     const props = propsOf(node);
     if (typeof props.id === 'string') ids.add(props.id);
     if (tag === 'BarChart') charts.push(node);
@@ -250,6 +241,14 @@ async function checkMdx(
     // A cover may have no image; an image without an address shows nothing.
     if (typeof src === 'string' && src) images.add(src);
     else if (IMAGE_IN.has(tag) && !tag.startsWith('Cover')) images.add('');
+
+    for (const [name, value] of Object.entries(props)) {
+      // Links and images have checks of their own.
+      if (name === LINK_IN.get(tag) || name === IMAGE_IN.get(tag)) continue;
+      if (publicValue(tag, name, value, page) === undefined) {
+        hidden.add(`${name} "${String(value)}"`);
+      }
+    }
 
     node.children?.forEach(collect);
   };
@@ -270,7 +269,15 @@ async function checkMdx(
 
   const label = field || 'body';
   for (const href of links) checkLink(file, `${label} link`, href, page, ids);
-  for (const src of images) await checkImage(file, `${label} image`, src);
+  for (const src of images) {
+    await checkImage(file, `${label} image`, src, page);
+  }
+  for (const attribute of hidden) {
+    error(
+      file,
+      `${label} ${attribute} would show the file name of an image, so the page leaves it out`,
+    );
+  }
   for (const { children = [] } of charts) {
     const all = (tag: string) =>
       children.filter(({ name }) => name === tag).map(propsOf);
@@ -382,9 +389,10 @@ async function checkFile(dir: string, slug: string, schema: Schema) {
     }
   }
 
+  const page = `/${path.relative(contentDir(), path.join(dir, slug))}`;
   const src = data[schema.image];
   if (typeof src === 'string' && src.trim() !== '') {
-    await checkImage(file, schema.image, src);
+    await checkImage(file, schema.image, src, page);
   }
 
   for (const key of schema.lists) {
@@ -395,7 +403,6 @@ async function checkFile(dir: string, slug: string, schema: Schema) {
   }
   for (const key of schema.texts) checkText(file, key, data[key]);
 
-  const page = `/${path.relative(contentDir(), path.join(dir, slug))}`;
   for (const key of schema.links) {
     const href = data[key];
     if (typeof href === 'string' && href.trim() !== '') {

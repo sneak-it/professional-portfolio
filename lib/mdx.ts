@@ -7,6 +7,7 @@ import {
   text,
   type MdxFile,
 } from './content.ts';
+import { publicSrc } from './image-src.ts';
 import { readBody, readTime, type BodyText, type Heading } from './markdown.ts';
 import { slugify } from './slug.ts';
 import { byDateDesc } from './sort.ts';
@@ -62,7 +63,7 @@ function postMeta(file: MdxFile): BlogPostMeta {
     readTime: text(data.readTime, '') || readTime(bodyOf(file).words),
     excerpt: text(data.excerpt, '') || bodyOf(file).excerpt,
     updated: text(data.updated, '') || undefined,
-    image: text(data.image, '') || undefined,
+    image: publicSrc(text(data.image, ''), `/blog/${file.slug}`) || undefined,
     ...(isDraft(data) && { draft: true as const }),
     toc: typeof data.toc === 'boolean' ? data.toc : undefined,
   };

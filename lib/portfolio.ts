@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { loadableCover, photoDimensions } from './image.ts';
-import { mediaDir, mediaFilePath, publicName, publicSrc } from './image-src.ts';
+import { hasFile, mediaDir, publicName, publicSrc } from './image-src.ts';
 import {
   contentDir,
   isDraft,
@@ -146,27 +146,28 @@ function sectionDir(section: SectionSlug): string {
 // -- Project sections --------------------------------------------------------
 
 /** Checked as links in page bodies are; an unsafe one gets no button. */
-function buttonHref(value: unknown): string | undefined {
+function buttonHref(value: unknown, page: string): string | undefined {
   const href = text(value, '');
-  return href && isSafeHref(href) ? publicSrc(href) : undefined;
+  return isSafeHref(href) ? publicSrc(href, page) || undefined : undefined;
 }
 
 function projectSummary(section: SectionSlug, file: MdxFile): ProjectSummary {
   const { data } = file;
-  const link = buttonHref(data.link);
+  const page = `/portfolio/${section}/${file.slug}`;
+  const link = buttonHref(data.link, page);
   return {
     section,
     slug: file.slug,
     title: data.title as string,
     description: text(data.description, ''),
-    coverImage: text(data.coverImage, ''),
+    coverImage: publicSrc(text(data.coverImage, ''), page),
     date: text(data.date, ''),
     updated: text(data.updated, '') || undefined,
     ...(isDraft(data) && { draft: true as const }),
     tech: strings(data.tech),
     link,
     linkLabel: link && (text(data.linkLabel, '') || 'Visit Site'),
-    github: buttonHref(data.github),
+    github: buttonHref(data.github, page),
   };
 }
 
@@ -215,14 +216,17 @@ export function galleryPhotosChanged(slug: string): Date | undefined {
   }
 }
 
+/** The cover a gallery's frontmatter names, or ''. */
+const ownCover = (slug: string, coverImage: unknown) =>
+  publicSrc(text(coverImage, ''), `/portfolio/photography/${slug}`);
+
 /**
  * Cover src without dimension reads: frontmatter if its file exists, else the
  * first image in the gallery folder, else empty (CoverImage's gradient fallback).
  */
 function galleryCoverSrc(slug: string, coverImage: unknown): string {
-  const own = publicSrc(text(coverImage, ''));
-  const file = mediaFilePath(own);
-  if (file !== null && fs.existsSync(file)) return own;
+  const own = ownCover(slug, coverImage);
+  if (hasFile(own)) return own;
   const first = listGalleryImageFiles(slug)[0];
   return first ? photoSrc(slug, first) : '';
 }
@@ -290,7 +294,8 @@ export async function getPhotographyGallery(
     }),
   );
   const coverImage =
-    (await loadableCover(text(data.coverImage, ''))) || (images[0]?.src ?? '');
+    (await loadableCover(ownCover(file.slug, data.coverImage))) ||
+    (images[0]?.src ?? '');
 
   return {
     section: 'photography',

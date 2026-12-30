@@ -88,7 +88,7 @@ void test('a deleted photo is refused, so its stored copy is not served', async 
 void test('a photo that cannot be checked keeps its stored copy', async (t) => {
   for (const code of ['EIO', 'EACCES', 'ESTALE']) {
     const error = Object.assign(new Error(code), { code });
-    const failing = t.mock.method(fs.promises, 'access', () =>
+    const failing = t.mock.method(fs.promises, 'stat', () =>
       Promise.reject(error),
     );
     assert.equal(await passes('/media/a.jpg'), true, code);

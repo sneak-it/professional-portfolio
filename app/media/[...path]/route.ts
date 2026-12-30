@@ -38,16 +38,16 @@ export async function GET(
   if (new URL(request.url).search) return new Response(null, { status: 404 });
   const { path } = await params;
   // Next hands the segments over decoded.
-  const file = mediaFilePath(
-    `/media/${path.map(encodeURIComponent).join('/')}`,
-  );
-  if (file === null) return new Response(null, { status: 404 });
+  const src = `/media/${path.map(encodeURIComponent).join('/')}`;
 
+  let file: string | null = null;
   let stat: fs.Stats;
   try {
-    stat = await fs.promises.stat(file);
+    file = mediaFilePath(src);
+    if (file === null) return new Response(null, { status: 404 });
+    stat = await fs.promises.stat(/*turbopackIgnore: true*/ file);
   } catch (error) {
-    return refuse(file, error);
+    return refuse(file ?? src, error);
   }
   if (!stat.isFile()) return new Response(null, { status: 404 });
 

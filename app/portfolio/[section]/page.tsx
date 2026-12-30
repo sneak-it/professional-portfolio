@@ -45,6 +45,7 @@ export default async function PortfolioSectionPage({
   const note = config.note ? (
     <CachedMDX
       source={config.note}
+      page={`/portfolio/${config.slug}`}
       file="portfolio.mdx"
       field={`sections.${config.slug}.note`}
     />

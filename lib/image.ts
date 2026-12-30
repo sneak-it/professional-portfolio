@@ -1,6 +1,6 @@
 import fs from 'fs';
 import sharp from 'sharp';
-import { mediaFilePath, publicSrc } from './image-src.ts';
+import { LOCAL_IMAGE_RE, mediaFilePath } from './image-src.ts';
 import { MAX_EDGE, checkPhoto, isOpaque } from './media.ts';
 
 /**
@@ -82,24 +82,20 @@ async function measureCover(file: string): Promise<Measured> {
   return m;
 }
 
-/** The address to publish for a cover, or '' if its file is missing or damaged. */
+/** A cover's published address, or '' if its file is missing or damaged. */
 export async function loadableCover(
   src: string | null | undefined,
 ): Promise<string> {
   if (!src) return '';
-  const address = publicSrc(src);
-  const file = mediaFilePath(address);
-  if (file === null) return '';
   try {
+    const file = mediaFilePath(src);
+    if (file === null) return '';
     await measureCover(file);
-    return address;
+    return src;
   } catch {
     return '';
   }
 }
-
-// Extensions `imageDimensions` can measure.
-const LOCAL_IMAGE_RE = /\.(jpe?g|png|webp|gif|svg)$/i;
 
 /**
  * Intrinsic width/height for a local (media/) image, read on the server to
@@ -109,10 +105,9 @@ export async function localImageDimensions(
   src: string,
 ): Promise<{ width: number; height: number } | null> {
   if (!LOCAL_IMAGE_RE.test(src)) return null;
-  const file = mediaFilePath(src);
-  if (file === null) return null;
   try {
-    return await imageDimensions(file);
+    const file = mediaFilePath(src);
+    return file === null ? null : await imageDimensions(file);
   } catch {
     return null;
   }
@@ -161,10 +156,10 @@ export async function coverFit(
   maxCrop = 0.25,
 ): Promise<CoverFit | null> {
   if (!src || !LOCAL_IMAGE_RE.test(src)) return null;
-  const file = mediaFilePath(src);
-  if (file === null) return null;
   let m: Measured;
   try {
+    const file = mediaFilePath(src);
+    if (file === null) return null;
     m = await measureCover(file);
   } catch {
     return null;

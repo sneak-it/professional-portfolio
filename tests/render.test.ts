@@ -35,7 +35,7 @@ async function html(node: ReactNode): Promise<string> {
 }
 
 const body = (source: string, file = 'blog/x.mdx') =>
-  html(createElement(CachedMDX, { source, file }));
+  html(createElement(CachedMDX, { source, page: '/blog/x', file }));
 
 /** Silences console.error and returns the messages it got. */
 function logged(t: TestContext): () => string[] {
@@ -225,7 +225,11 @@ void test('a draft preview asks search engines to skip it', async () => {
 
 void test('a body in use stays compiled, and one read once is let go', async () => {
   const read = (n: number) =>
-    CachedMDX({ source: `Body ${n}`, file: 'blog/many.mdx' });
+    CachedMDX({
+      source: `Body ${n}`,
+      page: '/blog/many',
+      file: 'blog/many.mdx',
+    });
   const popular = await read(0);
   const once = await read(1);
   for (let n = 2; n <= 200; n++) {

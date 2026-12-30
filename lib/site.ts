@@ -1,7 +1,6 @@
 import 'server-only';
-import fs from 'fs';
 import { ACCENT_BAR, ACCENT_DIAGONAL } from './brand';
-import { mediaFilePath, publicSrc } from './image-src';
+import { hasFile, publicSrc } from './image-src';
 import {
   GITHUB_PLACEHOLDER,
   LINKEDIN_PLACEHOLDER,
@@ -93,8 +92,7 @@ const missingAvatars = new Set<string>();
 export function avatarSrc(): string | null {
   for (const typed of new Set([siteConfig.avatarUrl, AVATAR_FALLBACK])) {
     const src = publicSrc(typed);
-    const file = mediaFilePath(src);
-    if (file !== null && fs.existsSync(file)) return src;
+    if (hasFile(src)) return src;
     if (!missingAvatars.has(typed)) {
       missingAvatars.add(typed);
       console.warn(`[site] no avatar file for "${typed}"`);

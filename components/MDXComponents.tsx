@@ -25,19 +25,20 @@ import Stats, { Stat } from '@/components/Stats';
 import Surface from '@/components/Surface';
 import Timeline, { Milestone } from '@/components/Timeline';
 import { loadableCover, localImageDimensions } from '@/lib/image';
-import { isLocalSrc, publicSrc } from '@/lib/image-src';
+import { isLocalSrc } from '@/lib/image-src';
 import { isExternalHref, isSafeHref } from '@/lib/href';
 import { BLOCKED_TAGS, type ComponentName } from '@/lib/harden';
 import { contentDir } from '@/lib/content';
 import { mdxPlugins, mdxProblem } from '@/lib/mdx-plugins';
+import { rehypePublicMedia } from '@/lib/public-media';
 
 /**
  * Defense-in-depth allowlist for MDX rendering, over next-mdx-remote's
  * `blockJS`: no referrer or `window.opener` leak, hrefs limited to
  * http/https/mailto, image srcs to same-origin.
  *
- * Covers markdown-generated elements only; lib/harden.ts covers authored HTML.
- * `CachedMDX` needs both halves.
+ * Covers markdown-generated elements only; lib/harden.ts covers authored HTML, and
+ * lib/public-media.ts has published the addresses. `CachedMDX` needs all three.
  */
 
 const Blocked = () => null;
@@ -73,7 +74,7 @@ function SafeLink({ href, children, ...rest }: ComponentPropsWithoutRef<'a'>) {
   }
   if (href.startsWith('/')) {
     return (
-      <Link {...rest} href={publicSrc(href)} prefetch={false}>
+      <Link {...rest} href={href} prefetch={false}>
         {linked}
       </Link>
     );
@@ -86,15 +87,14 @@ function SafeLink({ href, children, ...rest }: ComponentPropsWithoutRef<'a'>) {
 }
 
 async function SafeImage({
-  src: typed,
+  src,
   alt = '',
   lightbox = true,
   ...rest
 }: ComponentPropsWithoutRef<'img'> & { lightbox?: boolean }) {
   // Off-origin sources render nothing, so a bad src is visible while
   // authoring. The CSP (`img-src 'self'`) blocks them in the browser too.
-  if (!isLocalSrc(typed)) return null;
-  const src = publicSrc(typed);
+  if (!isLocalSrc(src)) return null;
 
   // Dimensions come from disk to avoid layout shift. Measured rasters get a
   // srcset from the optimizer; SVG and unmeasured files stay a plain <img>.
@@ -302,9 +302,7 @@ function TaskCheckbox({ type, ...rest }: ComponentPropsWithoutRef<'input'>) {
 
 /** next/link throws without an href, so a card missing one renders nothing. */
 function SafeCoverCard(props: ComponentPropsWithoutRef<typeof CoverCard>) {
-  return isSafeHref(props.href) ? (
-    <CoverCard {...props} href={publicSrc(props.href)} />
-  ) : null;
+  return isSafeHref(props.href) ? <CoverCard {...props} /> : null;
 }
 
 async function SafeCoverImage(
@@ -352,14 +350,23 @@ export const mdxComponents = {
   input: TaskCheckbox,
 } as const satisfies Record<ComponentName, unknown> & Record<string, unknown>;
 
-/** Both sanitization halves, kept together. `CachedMDX` is the only consumer. */
-const mdxRenderProps = (cards: boolean) => ({
-  components: mdxComponents,
-  options: { mdxOptions: mdxPlugins(cards) },
-});
+/** All sanitization, kept together. `CachedMDX` is the only consumer. */
+const mdxRenderProps = (cards: boolean, page: string) => {
+  const { remarkPlugins, rehypePlugins } = mdxPlugins(cards);
+  return {
+    components: mdxComponents,
+    options: {
+      mdxOptions: {
+        remarkPlugins,
+        // First, since a heading's id comes from its text.
+        rehypePlugins: [() => rehypePublicMedia(page), ...rehypePlugins],
+      },
+    },
+  };
+};
 
-// Keyed by origin and text: an edit lands on a new key, and each broken file is
-// logged. Capped, since a superseded entry is never read again.
+// Keyed by origin, page and text: an edit lands on a new key, and each broken file
+// is logged. Capped, since a superseded entry is never read again.
 const compileCache = new Map<string, ReactElement>();
 const COMPILE_CACHE_MAX = 64;
 
@@ -370,18 +377,21 @@ const COMPILE_CACHE_MAX = 64;
  */
 export async function CachedMDX({
   source,
+  page,
   file,
   field = '',
   cards = false,
 }: {
   source: string;
+  /** Path of the page that shows it, where its relative addresses start. */
+  page: string;
   /** Where `source` comes from, under content/. Names it in the log. */
   file: string;
   /** The frontmatter key (`a.b.c`) holding `source`, if not the body. */
   field?: string;
   cards?: boolean;
 }) {
-  const key = `${file}\n${field}\n${source}`;
+  const key = `${page}\n${file}\n${field}\n${source}`;
   const cached = compileCache.get(key);
   if (cached) {
     // Moved to the end, so the first entry is the least recently used.
@@ -392,7 +402,10 @@ export async function CachedMDX({
 
   let content: ReactElement;
   try {
-    ({ content } = await compileMDX({ source, ...mdxRenderProps(cards) }));
+    ({ content } = await compileMDX({
+      source,
+      ...mdxRenderProps(cards, page),
+    }));
   } catch (error) {
     const from = contentDir(file);
     console.error(

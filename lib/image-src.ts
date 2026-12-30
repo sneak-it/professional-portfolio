@@ -43,6 +43,9 @@ export function mediaDir(raw = process.env.MEDIA_DIR): string {
 /** `MEDIA_NAME_KEY`; blank leaves file names public. */
 const nameKey = () => process.env.MEDIA_NAME_KEY?.trim();
 
+/** Extensions of images that can be measured. */
+export const LOCAL_IMAGE_RE = /\.(jpe?g|png|webp|gif|svg)$/i;
+
 /**
  * What an image is called in public, since its file name can hold a date or a
  * place. From the name and the key alone, so it outlasts restarts and moves.
@@ -51,34 +54,102 @@ export function publicName(file: string): string {
   const key = nameKey();
   if (!key) return file;
   const hash = createHmac('sha256', key).update(file).digest('hex');
-  return hash.slice(0, 20) + path.extname(file).toLowerCase();
+  // Any other ending may be part of the name, as in `St. Mary`.
+  const ending = LOCAL_IMAGE_RE.exec(file)?.[0].toLowerCase() ?? '';
+  return hash.slice(0, 20) + ending;
 }
 
-function namesIn(folder: string): string[] {
+function decoded(address: string): string {
   try {
-    return fs.readdirSync(/*turbopackIgnore: true*/ folder);
+    return decodeURIComponent(address);
   } catch {
-    return [];
+    return address;
   }
 }
 
-/**
- * The address to publish for one typed by hand, which names an image by its file.
- * Any other address comes back as it is.
- */
-export function publicSrc(src: string): string {
-  const dir = mediaDir();
-  const full = nameKey() ? containedPath(src, dir) : null;
-  if (full === null || full === dir) return src;
-  if (!fs.existsSync(/*turbopackIgnore: true*/ full)) return src;
-  const folder = src.slice(0, src.lastIndexOf('/') + 1);
-  return folder + publicName(path.basename(full));
+// lib/site.ts warns about a SITE_URL that cannot be used.
+const siteHost = () =>
+  URL.parse(process.env.SITE_URL?.trim() ?? '')?.host || 'localhost:3000';
+
+/** `typed` as a link on the page at `page`; null if it leads to another site. */
+export function ownUrl(typed: string, page: string): URL | null {
+  const host = siteHost();
+  const url = URL.parse(typed, `https://${host}${page}`);
+  return url?.host === host ? url : null;
+}
+
+/** With a key, whether `value` holds the address of an image of this site. */
+export function showsFileName(value: string): boolean {
+  if (!nameKey()) return false;
+  const own = value.replace(
+    /\/\/([^\s/,"'()]+)[^\s,"'()]*/g,
+    (address, host: string) =>
+      host.toLowerCase() === siteHost() ? address : '',
+  );
+  return /(?:^|[^\w-])media[/\\].*\.\w/s.test(decoded(own));
 }
 
 /**
- * Filesystem path backing a published `/media/...` URL, or null if it resolves
- * outside `dir` or is not a plain path. With a key, an image is found by its
- * public name only; its file name leads to a path where nothing is.
+ * The address to publish for one typed on the page at `page`; '' if it would show
+ * a file name and lead nowhere. Once for each: a result is not a typed address.
+ */
+export function publicSrc(typed: string, page = '/'): string {
+  const url = ownUrl(typed, page);
+  const { dir, base } = path.posix.parse(
+    path.posix.resolve(decoded(url?.pathname ?? '/')),
+  );
+  if (!url || !`${dir}/`.startsWith('/media/')) {
+    return showsFileName(typed) ? '' : typed;
+  }
+  const address = `${dir}/${publicName(base)}`;
+  return (
+    address.split('/').map(encodeURIComponent).join('/') +
+    // The rest of a file name typed with a bare `#`.
+    (/\.[a-z]/i.test(url.hash) ? '' : url.hash)
+  );
+}
+
+/** Text of a body. A bare address is a link that shows the address, so it is published. */
+export function publicText(text: string): string {
+  const address = /^https?:\S+$/i.test(text) && showsFileName(text);
+  return address ? publicSrc(text) || text : text;
+}
+
+interface Folder {
+  /** Changes with the key and with the folder's entries. */
+  state: string;
+  /** File names by public name. */
+  files: Map<string, string>;
+}
+
+const folders = new Map<string, Folder>();
+const FOLDERS_MAX = 500;
+
+/** The files of a folder by public name. Throws if it cannot be listed. */
+function filesIn(folder: string): Map<string, string> {
+  const stat = fs.statSync(/*turbopackIgnore: true*/ folder);
+  const state = `${nameKey()} ${stat.mtimeMs} ${stat.ctimeMs}`;
+  const known = folders.get(folder);
+  if (known?.state === state) return known.files;
+
+  const names = fs.readdirSync(/*turbopackIgnore: true*/ folder);
+  const files = new Map(names.map((name) => [publicName(name), name]));
+  folders.delete(folder);
+  // A disk's clock can tick every 2 s, so another change could look the same.
+  if (Date.now() - stat.ctimeMs > 2000) {
+    if (folders.size >= FOLDERS_MAX) {
+      const oldest = folders.keys().next().value;
+      if (oldest !== undefined) folders.delete(oldest);
+    }
+    folders.set(folder, { state, files });
+  }
+  return files;
+}
+
+/**
+ * Filesystem path backing a published `/media/...` address, or null if there is
+ * none. With a key, an image is found by its public name only, and this throws
+ * if its folder cannot be read.
  */
 export function mediaFilePath(
   src: unknown,
@@ -87,9 +158,20 @@ export function mediaFilePath(
   const full = containedPath(src, dir);
   if (!nameKey() || full === null || full === dir) return full;
   const folder = path.dirname(full);
-  const name = path.basename(full);
-  const file = namesIn(folder).find((entry) => publicName(entry) === name);
-  return path.join(folder, file ?? publicName(name));
+  const file = filesIn(folder).get(path.basename(full));
+  return file === undefined ? null : path.join(folder, file);
+}
+
+/** Whether a published address has a file that can be read now. */
+export function hasFile(src: string): boolean {
+  try {
+    const file = mediaFilePath(src);
+    return (
+      file !== null && fs.statSync(/*turbopackIgnore: true*/ file).isFile()
+    );
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -123,13 +205,12 @@ export function isNoFile(error: unknown): boolean {
   return NO_FILE.has((error as NodeJS.ErrnoException).code ?? '');
 }
 
-/** True when a `/media` address has no file. */
+/** True when a `/media/` address has no file, and not when the disk failed. */
 export async function isMissing(src: string): Promise<boolean> {
-  const file = mediaFilePath(src);
-  if (file === null) return false;
+  if (!src.startsWith('/media/')) return false;
   try {
-    await fs.promises.access(file);
-    return false;
+    const file = mediaFilePath(src);
+    return file === null || !(await fs.promises.stat(file)).isFile();
   } catch (error) {
     return isNoFile(error);
   }
