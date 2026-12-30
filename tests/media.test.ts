@@ -35,7 +35,7 @@ async function metadata(body: Buffer) {
 void test('sanitize drops every metadata block', async () => {
   const xmp =
     '<x:xmpmeta xmlns:x="adobe:ns:meta/"><r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><r:Description r:about="private"/></r:RDF></x:xmpmeta>';
-  const original = await sharp({
+  const image = await sharp({
     create: { width: 600, height: 400, channels: 3, background: '#c33' },
   })
     .withXmp(xmp)
@@ -46,9 +46,20 @@ void test('sanitize drops every metadata block', async () => {
     .jpeg()
     .toBuffer();
 
+  // sharp cannot write IPTC, so its segment goes in after the first two bytes.
+  const iptc = Buffer.from(
+    '\xff\xed\0\x28Photoshop 3.0\x008BIM\x04\x04\0\0\0\0\0\x0c\x1c\x02\x50\0\x07private',
+    'latin1',
+  );
+  const original = Buffer.concat([
+    image.subarray(0, 2),
+    iptc,
+    image.subarray(2),
+  ]);
+
   // Guard the fixture: stripping nothing must not pass.
   const before = await sharp(original).metadata();
-  assert.ok(before.exif && before.xmp);
+  assert.ok(before.exif && before.xmp && before.iptc);
 
   const { body, contentType } = await sanitize(scratch('exif.jpg', original));
   assert.equal(contentType, 'image/jpeg');

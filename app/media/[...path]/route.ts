@@ -4,7 +4,7 @@ import { fileVersion, sanitizeCached } from '@/lib/media';
 
 /**
  * The only reader of `media/`. `/_next/image` fetches through here too, so even
- * its passthrough cases (HEIC, animated, optimize failure) serve stripped bytes.
+ * its passthrough cases (animated, optimize failure) serve stripped bytes.
  */
 // Dynamic: media/ is bind-mounted and edited live.
 export const dynamic = 'force-dynamic';
