@@ -130,14 +130,29 @@ export function getPostsByTag(slug: string): BlogPostSummary[] {
   );
 }
 
-/** Neighbours in the published list; `{}` for a draft or unknown slug. */
+/** All that a link to a neighbor shows, since the browser gets it as data. */
+export interface PostLink {
+  slug: string;
+  title: string;
+}
+
+const postLink = ({ slug, meta }: BlogPostSummary): PostLink => ({
+  slug,
+  title: meta.title,
+});
+
+/** Neighbors in the published list; `{}` for a draft or unknown slug. */
 export function getAdjacentPosts(slug: string): {
-  prev?: BlogPostSummary;
-  next?: BlogPostSummary;
+  prev?: PostLink;
+  next?: PostLink;
 } {
   const posts = getAllPostMeta();
   const i = posts.findIndex((p) => p.slug === slug);
   if (i === -1) return {};
   // Newest-first, so the older post is the next index.
-  return { prev: posts[i + 1], next: posts[i - 1] };
+  const [older, newer] = [posts[i + 1], posts[i - 1]];
+  return {
+    prev: older && postLink(older),
+    next: newer && postLink(newer),
+  };
 }

@@ -14,7 +14,7 @@ import TableOfContents from '@/components/TableOfContents';
 import { coverFit, localImageDimensions } from '@/lib/image';
 import { PROSE, PROSE_CODE } from '@/lib/prose';
 import { avatarSrc, siteConfig } from '@/lib/site';
-import type { BlogPost, BlogPostSummary } from '@/lib/mdx';
+import type { BlogPost, PostLink } from '@/lib/mdx';
 
 const HEADER_COVER =
   'relative photo-edge aspect-video rounded-3xl overflow-hidden mb-10';
@@ -26,8 +26,8 @@ export default async function BlogPostContent({
   children,
 }: {
   post: BlogPost;
-  prev?: BlogPostSummary;
-  next?: BlogPostSummary;
+  prev?: PostLink;
+  next?: PostLink;
   children: React.ReactNode;
 }) {
   const avatar = avatarSrc();

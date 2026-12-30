@@ -3,15 +3,9 @@
 import Link from 'next/link';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { slideTo } from '@/components/PageTransition';
-import type { BlogPostSummary } from '@/lib/mdx';
+import type { PostLink } from '@/lib/mdx';
 
-function PostNavLink({
-  post,
-  dir,
-}: {
-  post: BlogPostSummary;
-  dir: 'prev' | 'next';
-}) {
+function PostNavLink({ post, dir }: { post: PostLink; dir: 'prev' | 'next' }) {
   const isPrev = dir === 'prev';
   const Icon = isPrev ? ArrowLeft : ArrowRight;
   const href = `/blog/${post.slug}`;
@@ -35,7 +29,7 @@ function PostNavLink({
         <Icon size={14} /> {isPrev ? 'Older' : 'Newer'}
       </span>
       <span className="font-bold line-clamp-2 group-hover:text-accent-text transition-colors">
-        {post.meta.title}
+        {post.title}
       </span>
     </Link>
   );
@@ -46,8 +40,8 @@ export default function PostNav({
   prev,
   next,
 }: {
-  prev?: BlogPostSummary;
-  next?: BlogPostSummary;
+  prev?: PostLink;
+  next?: PostLink;
 }) {
   if (!prev && !next) return null;
   return (

@@ -53,6 +53,13 @@ void test('post data holds only the fields the site uses', () => {
   assert.doesNotMatch(JSON.stringify(sent), /PRIVATE/);
 });
 
+void test('a neighbor is a title and an address, without its cover', () => {
+  assert.deepEqual(getAdjacentPosts('middle'), {
+    prev: { slug: 'oldest', title: 'oldest' },
+    next: { slug: 'newest', title: 'newest' },
+  });
+});
+
 void test('a post keeps its draft mark and contents setting', () => {
   const write = (slug: string, yaml: string) => {
     fs.writeFileSync(
