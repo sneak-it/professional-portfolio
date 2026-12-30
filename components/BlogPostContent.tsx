@@ -30,7 +30,8 @@ export default async function BlogPostContent({
   next?: PostLink;
   children: React.ReactNode;
 }) {
-  const avatar = avatarSrc();
+  const avatar = avatarSrc() ?? '';
+  const avatarDims = await localImageDimensions(avatar);
   const coverDims = post.meta.image
     ? await localImageDimensions(post.meta.image)
     : null;
@@ -41,6 +42,7 @@ export default async function BlogPostContent({
       priority
       sizes="(max-width: 896px) 100vw, 736px"
       fit={await coverFit(post.meta.image, 16 / 9)}
+      unoptimized={coverDims?.unoptimized}
     />
   );
   const toc = post.headings;
@@ -115,12 +117,13 @@ export default async function BlogPostContent({
         <footer className="mt-16 pt-8 border-t border-gray-200 dark:border-gray-800">
           <div className="flex justify-between items-center">
             <div className="flex items-center gap-4">
-              {avatar ? (
+              {avatarDims ? (
                 <Image
                   src={avatar}
                   alt=""
                   width={48}
                   height={48}
+                  unoptimized={avatarDims.unoptimized}
                   className="rounded-full"
                   referrerPolicy="no-referrer"
                 />

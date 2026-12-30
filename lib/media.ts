@@ -5,6 +5,7 @@ import { promisify } from 'util';
 import { gunzip } from 'zlib';
 import sharp from 'sharp';
 import type { Sharp } from 'sharp';
+import { isDiskError } from './image-src.ts';
 import { cleanSvg } from './svg.ts';
 
 /**
@@ -14,6 +15,9 @@ import { cleanSvg } from './svg.ts';
 
 // Largest `images.deviceSizes` entry in next.config.ts.
 export const MAX_EDGE = 3840;
+
+// Next's `images.maximumResponseBody`: the optimizer never answers above it.
+export const MAX_BYTES = 50_000_000;
 
 export interface Sanitized {
   body: Buffer;
@@ -42,6 +46,15 @@ const JPEG = {
   encode: (t: Sharp) => t.jpeg({ quality: 90 }),
 };
 
+interface MediaState {
+  /** One decode at a time keeps a gallery's first view under compose's 512 MB. */
+  slot: ReturnType<typeof limiter>;
+  /** What is wrong with each damaged file, by version. */
+  damaged: Map<string, unknown>;
+  /** The checks running now, by kind and version. */
+  running: Map<string, Promise<unknown>>;
+}
+
 /** Runs at most `n` wrapped calls at once; the rest wait in arrival order. */
 export function limiter(n: number) {
   let active = 0;
@@ -59,10 +72,57 @@ export function limiter(n: number) {
   };
 }
 
-// One decode at a time keeps a gallery's first view under compose's 512 MB.
-const slot = limiter(1);
+// Next loads this module once for pages and once for routes, so both share these.
+const { slot, damaged, running } = ((
+  globalThis as { mediaState?: MediaState }
+).mediaState ??= {
+  slot: limiter(1),
+  damaged: new Map(),
+  running: new Map(),
+});
 // Process-wide, so the optimizer's encodes are single-threaded too.
 sharp.concurrency(1);
+
+/** Quoted, so a line break in the name cannot start a line of its own. */
+export function logFailure(file: string, error: unknown) {
+  const { code, message } = error as NodeJS.ErrnoException;
+  console.error(
+    `[media] cannot send ${JSON.stringify(file)}: ${code ?? message}`,
+  );
+}
+
+const DAMAGED_MAX = 1000;
+
+/**
+ * Runs `work` on a version of a file, once for all who ask at the same time. Damage
+ * is logged and remembered; a disk error is neither, so the next caller tries again.
+ */
+export async function attempt<T>(
+  kind: string,
+  file: string,
+  version: string,
+  work: () => Promise<T>,
+): Promise<T> {
+  const id = `${version} ${file}`;
+  if (damaged.has(id)) throw damaged.get(id);
+  const key = `${kind} ${id}`;
+  const shared = running.get(key) as Promise<T> | undefined;
+  if (shared) return shared;
+  const run = work();
+  running.set(key, run);
+  try {
+    return await run;
+  } catch (error) {
+    if (!isDiskError(error) && !damaged.has(id)) {
+      logFailure(file, error);
+      if (damaged.size >= DAMAGED_MAX) damaged.clear();
+      damaged.set(id, error);
+    }
+    throw error;
+  } finally {
+    running.delete(key);
+  }
+}
 
 /**
  * Keeps only the pixels, as sRGB. Rotates first: orientation lives in the EXIF
@@ -70,14 +130,20 @@ sharp.concurrency(1);
  * sharp can't decode; only an SVG that cannot be cleaned falls back to its bytes.
  */
 export function sanitize(file: string): Promise<Sanitized> {
-  return slot(() => rebuild(file));
+  return slot(async () => {
+    const sanitized = await rebuild(file);
+    const { length } = sanitized.body;
+    if (length <= MAX_BYTES) return sanitized;
+    throw new Error(`${length} bytes once cleaned, over the limit`);
+  });
 }
 
 /** False when any part of the image is visibly transparent. */
 export function isOpaque(file: string): Promise<boolean> {
   // A 256 px copy: about a seventh of the time and a third of the memory.
   return slot(async () => {
-    const small = await sharp(file, { animated: true })
+    const bytes = await fs.promises.readFile(file);
+    const small = await sharp(bytes, { animated: true })
       .resize(256, 256, { fit: 'inside' })
       .png()
       .toBuffer();
@@ -104,27 +170,37 @@ export function fileVersion({ size, mtimeMs, ctimeMs }: fs.Stats): string {
     .digest('base64url');
 }
 
-/** Where the stored copies of a file are, and which one is of this version. */
-async function storedCopies(file: string, stat: fs.Stats, cacheDir: string) {
+/** Where the stored copies of a file are, and which one of this version is usable. */
+async function storedCopies(file: string, version: string, cacheDir: string) {
   // A runtime folder, not a build input: the ignores keep it out of the trace.
   const dir = path.join(
     /*turbopackIgnore: true*/ cacheDir,
     createHash('sha256').update(file).digest('hex'),
   );
-  const version = fileVersion(stat);
+  const at = (name: string) => path.join(/*turbopackIgnore: true*/ dir, name);
   const names = await fs.promises.readdir(dir).catch((): string[] => []);
-  const hit = names.find((name) => name.startsWith(`${version}.`));
-  return { dir, version, names, hit };
+  const name = names.find((n) => n.startsWith(`${version}.`));
+  // Empty after a power cut.
+  const copy = name && (await fs.promises.stat(at(name)).catch(() => null));
+  const usable = copy && copy.isFile() && copy.size && copy.size <= MAX_BYTES;
+  return { dir, at, names, hit: usable ? name : undefined };
 }
 
-/** Throws on a photo that cannot be served. One with a stored copy can be. */
+/**
+ * Throws on a photo that cannot be served. One with a stored copy can be.
+ * @param mayBeLarge Whether it could be over `MAX_BYTES`, which takes a rebuild to tell.
+ */
 export async function checkPhoto(
   file: string,
+  mayBeLarge = false,
   cacheDir = CACHE_DIR,
 ): Promise<void> {
-  const stat = await fs.promises.stat(file);
-  const { hit } = await storedCopies(file, stat, cacheDir);
-  if (!hit) await isOpaque(file);
+  const version = fileVersion(await fs.promises.stat(file));
+  const { hit } = await storedCopies(file, version, cacheDir);
+  if (hit) return;
+  await attempt<unknown>('check', file, version, () =>
+    mayBeLarge ? sanitize(file) : isOpaque(file),
+  );
 }
 
 /**
@@ -136,8 +212,8 @@ export async function sanitizeCached(
   stat: fs.Stats,
   cacheDir = CACHE_DIR,
 ): Promise<Sanitized> {
-  const { dir, version, names, hit } = await storedCopies(file, stat, cacheDir);
-  const at = (name: string) => path.join(/*turbopackIgnore: true*/ dir, name);
+  const version = fileVersion(stat);
+  const { dir, at, names, hit } = await storedCopies(file, version, cacheDir);
   if (hit) {
     // Null when a request for a newer version of the file has just replaced it.
     const body = await fs.promises.readFile(at(hit)).catch(() => null);
@@ -145,27 +221,29 @@ export async function sanitizeCached(
     if (body) return { body, contentType, version };
   }
 
-  const sanitized = await sanitize(file);
-  try {
-    await fs.promises.mkdir(dir, { recursive: true });
-    // Written aside, then renamed, so a reader never sees half a file.
-    const tmp = at(`.${randomUUID()}`);
-    await fs.promises.writeFile(tmp, sanitized.body);
-    const subtype = sanitized.contentType.slice('image/'.length);
-    const stored = `${sanitized.version}.${subtype}`;
-    await fs.promises.rename(tmp, at(stored));
-    await Promise.all(
-      names
-        .filter((name) => name !== stored)
-        .map((old) => fs.promises.rm(at(old), { force: true })),
-    );
-  } catch (error) {
-    // Still served; only the next request rebuilds it again.
-    console.error(
-      `[media] cannot cache ${JSON.stringify(file)}: ${(error as Error).message}`,
-    );
-  }
-  return sanitized;
+  return attempt('rebuild', file, version, async () => {
+    const sanitized = await sanitize(file);
+    try {
+      await fs.promises.mkdir(dir, { recursive: true });
+      // Written aside, then renamed, so a reader never sees half a file.
+      const tmp = at(`.${randomUUID()}`);
+      await fs.promises.writeFile(tmp, sanitized.body);
+      const subtype = sanitized.contentType.slice('image/'.length);
+      const stored = `${sanitized.version}.${subtype}`;
+      await fs.promises.rename(tmp, at(stored));
+      await Promise.all(
+        names
+          .filter((name) => name !== stored)
+          .map((old) => fs.promises.rm(at(old), { force: true })),
+      );
+    } catch (error) {
+      // Still served; only the next request rebuilds it again.
+      console.error(
+        `[media] cannot cache ${JSON.stringify(file)}: ${(error as Error).message}`,
+      );
+    }
+    return sanitized;
+  });
 }
 
 /** Drops the `pHYs` chunk of a PNG, where sharp copies the resolution from EXIF. */
@@ -182,9 +260,6 @@ function dropResolution(png: Buffer): Buffer {
   return png;
 }
 
-// The most a compressed SVG may unpack to.
-const MAX_UNPACKED = 50_000_000;
-
 async function rebuild(file: string): Promise<Sanitized> {
   // Both from one open file, so a replacement cannot come between them.
   const opened = await fs.promises.open(file);
@@ -198,7 +273,7 @@ async function rebuild(file: string): Promise<Sanitized> {
   }
   // Only an SVG can be compressed as a whole, and browsers draw it unpacked.
   if (buffer[0] === 0x1f && buffer[1] === 0x8b) {
-    buffer = await promisify(gunzip)(buffer, { maxOutputLength: MAX_UNPACKED });
+    buffer = await promisify(gunzip)(buffer, { maxOutputLength: MAX_BYTES });
   }
   const { format, pages, hasAlpha } = await sharp(buffer).metadata();
 

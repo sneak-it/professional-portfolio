@@ -46,6 +46,7 @@ export default function AboutClient({
   heading,
   linkedin,
   avatarUrl,
+  avatarUnoptimized,
   skills,
   interests,
   skillsHeading,
@@ -58,6 +59,7 @@ export default function AboutClient({
   heading: string;
   linkedin?: string;
   avatarUrl: string | null;
+  avatarUnoptimized?: boolean;
   skills: SkillGroup[];
   interests: Interest[];
   skillsHeading: string;
@@ -77,6 +79,7 @@ export default function AboutClient({
               alt={`Portrait of ${name}`}
               priority
               sizes="(max-width: 30rem) 100vw, 28rem"
+              unoptimized={avatarUnoptimized}
             />
             <div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent" />
           </div>

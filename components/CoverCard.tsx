@@ -1,7 +1,12 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import CoverImage from '@/components/CoverImage';
-import { coverFit, coverSizes, loadableCover } from '@/lib/image';
+import {
+  coverFit,
+  coverSizes,
+  loadableCover,
+  localImageDimensions,
+} from '@/lib/image';
 
 // Width over height of an `aspect-*` class; Infinity (never widened) if unknown.
 function boxAspect(aspect: string): number {
@@ -53,6 +58,7 @@ export default async function CoverCard({
         priority={priority}
         sizes={fit ? sizes : await coverSizes(src, sizes, box)}
         fit={fit}
+        unoptimized={(await localImageDimensions(src))?.unoptimized}
         className="transition-transform duration-700 group-hover:scale-105"
       />
       {badge && (

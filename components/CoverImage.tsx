@@ -12,6 +12,7 @@ export default function CoverImage({
   priority = false,
   className = '',
   fit,
+  unoptimized,
 }: {
   src: string | null | undefined;
   alt: string;
@@ -19,6 +20,7 @@ export default function CoverImage({
   priority?: boolean;
   className?: string;
   fit?: CoverFit | null;
+  unoptimized?: boolean;
 }) {
   if (!src) {
     return (
@@ -34,6 +36,7 @@ export default function CoverImage({
       loading={loading}
       fetchPriority={priority ? 'high' : 'auto'}
       sizes={sizes}
+      unoptimized={unoptimized}
       className={`${fit ? 'object-contain' : 'object-cover'} ${className}`.trim()}
       referrerPolicy="no-referrer"
     />
@@ -51,6 +54,7 @@ export default function CoverImage({
           fill
           loading={loading}
           sizes={sizes}
+          unoptimized={unoptimized}
           className="object-cover blur-xl brightness-60 scale-120"
           referrerPolicy="no-referrer"
         />

@@ -50,6 +50,7 @@ export default function PostLightbox() {
             alt: dataset.alt ?? '',
             width: Number(dataset.width),
             height: Number(dataset.height),
+            unoptimized: 'unoptimized' in dataset,
           }),
         ),
         index: triggers.indexOf(trigger),

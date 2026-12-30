@@ -1,17 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomFillSync } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
+import { imageConfigDefault } from 'next/dist/shared/lib/image-config.js';
 import sharp from 'sharp';
-import { imageDimensions } from '../lib/image.ts';
+import { photoDimensions } from '../lib/image.ts';
 import {
   checkPhoto,
   fileVersion,
   limiter,
+  MAX_BYTES,
   sanitize,
   sanitizeCached,
 } from '../lib/media.ts';
@@ -252,6 +254,39 @@ void test('sanitize fails closed rather than falling back to raw bytes', async (
   await assert.rejects(() => sanitize(notAnImage));
 });
 
+void test('the size limit is the one the optimizer has', () => {
+  assert.equal(MAX_BYTES, imageConfigDefault.maximumResponseBody);
+});
+
+void test('an image is refused above the size limit, once it is rebuilt', async () => {
+  const svg = (length: number) => {
+    const [start, end] = [
+      '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9">',
+      '</svg>',
+    ];
+    return Buffer.from(
+      start + ' '.repeat(length - start.length - end.length) + end,
+    );
+  };
+  for (const size of [MAX_BYTES - 1, MAX_BYTES]) {
+    const { body } = await sanitize(scratch('full.svg', svg(size)));
+    assert.equal(body.length, size);
+  }
+  const over = scratch('full.svg', svg(MAX_BYTES + 1));
+  await assert.rejects(sanitize(over), /over the limit/);
+
+  // Pixels that cannot be compressed, so the size only shows at the end.
+  const raw = { width: 3840, height: 3840, channels: 4 } as const;
+  const noise = randomFillSync(Buffer.alloc(3840 * 3840 * 4));
+  const png = await sharp(noise, { raw })
+    .png({ compressionLevel: 0 })
+    .toBuffer();
+  const file = scratch('noise.png', png);
+  await assert.rejects(sanitize(file), /over the limit/);
+  // A page has to leave out what the route refuses.
+  await assert.rejects(photoDimensions(file), /over the limit/);
+});
+
 /** Every file under `dir`, recursively, excluding dotfiles. */
 function filesIn(dir: string): string[] {
   if (!fs.existsSync(dir)) return [];
@@ -378,7 +413,7 @@ void test('a file replaced under its old time and size counts as changed', async
   fs.utimesSync(file, 1_700_000_000, 1_700_000_000);
   const before = fs.statSync(file);
   await sanitizeCached(file, before, cacheDir);
-  assert.equal((await imageDimensions(file)).width, 10);
+  assert.equal((await photoDimensions(file)).width, 10);
 
   replaceKeepingTime(file, svg(20));
   const after = fs.statSync(file);
@@ -386,7 +421,7 @@ void test('a file replaced under its old time and size counts as changed', async
 
   const { body } = await sanitizeCached(file, after, cacheDir);
   assert.equal(body.toString(), svg(20));
-  assert.equal((await imageDimensions(file)).width, 20);
+  assert.equal((await photoDimensions(file)).width, 20);
   assert.equal(filesIn(cacheDir).length, 1);
 });
 
@@ -407,6 +442,41 @@ void test('sanitizeCached rebuilds a stored copy it cannot read', async (t) => {
   });
 });
 
+void test('a stored copy that is empty or over the limit is rebuilt', async () => {
+  const cacheDir = path.join(tmp, 'cache-empty');
+  const file = scratch('emptied.jpg', await jpeg(60, 40));
+  const load = () => sanitizeCached(file, fs.statSync(file), cacheDir);
+  const { body: good } = await load();
+  const [stored = ''] = filesIn(cacheDir);
+
+  for (const [size, sent] of [
+    [0, good.length],
+    [MAX_BYTES - 1, MAX_BYTES - 1],
+    [MAX_BYTES, MAX_BYTES],
+    [MAX_BYTES + 1, good.length],
+  ] as const) {
+    fs.truncateSync(stored, size);
+    assert.equal((await load()).body.length, sent, `${size} bytes`);
+    assert.equal(fs.statSync(stored).size, sent);
+    fs.writeFileSync(stored, good);
+  }
+});
+
+void test('pages and routes, each with a copy of the module, share what is damaged', async (t) => {
+  const logged = t.mock.method(console, 'error', () => undefined);
+  const second = '../lib/media.ts?second';
+  const copy = (await import(second)) as {
+    sanitizeCached: typeof sanitizeCached;
+  };
+  assert.notEqual(copy.sanitizeCached, sanitizeCached);
+  const cacheDir = path.join(tmp, 'cache-shared');
+  const file = scratch('text.jpg', Buffer.from('not a photo'));
+  const stat = fs.statSync(file);
+  await assert.rejects(checkPhoto(file, false, cacheDir));
+  await assert.rejects(copy.sanitizeCached(file, stat, cacheDir));
+  assert.equal(logged.mock.callCount(), 1);
+});
+
 void test('sanitizeCached still serves stripped bytes when the cache is unwritable', async (t) => {
   const logged = t.mock.method(console, 'error', () => undefined);
   // Nothing can be created under a regular file.
@@ -424,7 +494,8 @@ void test('sanitizeCached still serves stripped bytes when the cache is unwritab
   );
 });
 
-void test('checkPhoto refuses a photo damaged past its header, unless a copy is stored', async () => {
+void test('checkPhoto refuses a photo damaged past its header, unless a copy is stored', async (t) => {
+  t.mock.method(console, 'error', () => undefined);
   const cacheDir = path.join(tmp, 'cache-check');
   // Two frames of 60x60 that do not compress away.
   const busy = Buffer.alloc(60 * 120 * 3).map((_, i) => (i * i) % 251);
@@ -433,8 +504,10 @@ void test('checkPhoto refuses a photo damaged past its header, unless a copy is 
   });
   const jpg = await frames.clone().jpeg().toBuffer();
   const gif = await frames.clone().gif().toBuffer();
-  await checkPhoto(scratch('whole.jpg', jpg), cacheDir);
-  await checkPhoto(scratch('whole.gif', gif), cacheDir);
+  await checkPhoto(scratch('whole.jpg', jpg), false, cacheDir);
+  await checkPhoto(scratch('whole.gif', gif), false, cacheDir);
+  await checkPhoto(scratch('whole.jpg', jpg), true, cacheDir);
+  assert.deepEqual(filesIn(cacheDir), [], 'a check stores nothing');
 
   for (const [name, bytes] of [
     ['cut.jpg', jpg.subarray(0, jpg.length >> 1)],
@@ -442,15 +515,21 @@ void test('checkPhoto refuses a photo damaged past its header, unless a copy is 
     ['late.gif', gif.fill(0x5a, gif.length - 400, gif.length - 200)],
   ] as const) {
     const file = scratch(name, bytes);
-    assert.equal((await imageDimensions(file)).width, 60, name);
+    assert.equal((await sharp(file).metadata()).width, 60, name);
     await assert.rejects(sanitize(file), name);
-    await assert.rejects(checkPhoto(file, cacheDir), name);
+    await assert.rejects(checkPhoto(file, false, cacheDir), name);
 
     const dir = createHash('sha256').update(file).digest('hex');
     fs.mkdirSync(path.join(cacheDir, dir), { recursive: true });
-    const copy = `${fileVersion(fs.statSync(file))}.jpeg`;
-    fs.writeFileSync(path.join(cacheDir, dir, copy), '');
-    await checkPhoto(file, cacheDir);
+    const copy = path.join(
+      cacheDir,
+      dir,
+      `${fileVersion(fs.statSync(file))}.jpeg`,
+    );
+    fs.writeFileSync(copy, '');
+    await assert.rejects(checkPhoto(file, false, cacheDir), name);
+    fs.writeFileSync(copy, 'stored copy');
+    await checkPhoto(file, false, cacheDir);
   }
 });
 

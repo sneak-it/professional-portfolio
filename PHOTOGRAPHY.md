@@ -117,6 +117,10 @@ The extension only decides what the gallery *scans*. Stripping is decided by the
 actual contents, so a photo saved with the wrong extension is still rebuilt and served
 with the correct content type rather than handed over as-is.
 
+An image that is still over 50 MB after it is rebuilt is not shown, and its address does not
+open either. An ordinary photo never gets there; a huge transparent PNG, a long animation, or
+an SVG with large photos inside can.
+
 ## Ordering and the cover
 
 Photos appear in filename order, read the way people count: `IMG_2` comes before
@@ -225,7 +229,7 @@ local `docker build .` leaves them out just as the release workflow's clean chec
 ## Checks
 
 ```bash
-npm run check:content   # frontmatter: required fields, unknown keys, dates, cover paths, alt keys
+npm run check:content   # frontmatter: required fields, unknown keys, dates, covers, photos, alt keys
 npm test                # includes the two guards below
 ```
 
@@ -258,10 +262,10 @@ more, and purging a CDN does not help, because those copies are stored on the se
 | --- | --- |
 | Gallery 404s | No MDX file at `content/portfolio/photography/<slug>.mdx`, one with a space, an accent or a dot in its name, or one with no readable `title`, often because a `---` line is missing or mistyped. The server log names the file |
 | "No images in this gallery yet" | Folder missing, empty, or named differently from the MDX file |
-| One photo missing from an otherwise fine gallery | Unsupported extension (`.heic`, `.tif`, `.raw`, `.dng`), or a file that is damaged or cannot be read, which the gallery's card still counts. The server logs `Error reading image …` |
+| One photo missing from an otherwise fine gallery | Unsupported extension (`.heic`, `.tif`, `.raw`, `.dng`), or a file that is damaged, [too large](#file-formats) or cannot be read, which the gallery's card still counts. `npm run check:content` names it, and the server logs `[media] cannot send …`: once for a damaged file, until you replace it |
 | A photo answers 503 | The server could not read the file, for example because of its permissions or a disk problem. The log names the file and the error: `[media] cannot send …: EACCES` |
-| Listing card shows a gradient instead of a photo | The folder is empty, or the cover photo is damaged. `npm run check:content` reports a damaged `coverImage`, but not a damaged first photo |
-| An SVG does not show | It is damaged, or larger than 268 million pixels, about 16,000 × 16,000. Set a smaller `width` and `height` in the file |
+| Listing card shows a gradient instead of a photo | The folder is empty, or the cover photo is damaged or [too large](#file-formats). `npm run check:content` names it |
+| An SVG does not show | It is damaged, [over 50 MB](#file-formats), or larger than 268 million pixels, about 16,000 × 16,000. For the last, set a smaller `width` and `height` in the file |
 | Photo appears sideways | Report it. Orientation is applied server-side, so this would be a bug rather than a metadata problem |
 | Old version of a replaced photo persists | Optimizer and CDN caches; see [Replacing and removing](#replacing-and-removing) |
 | `unknown frontmatter key` from `check:content` | Only the fields in the table above are recognised |

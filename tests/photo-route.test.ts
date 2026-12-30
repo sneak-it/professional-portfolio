@@ -6,6 +6,7 @@ import path from 'node:path';
 import test, { after } from 'node:test';
 import sharp from 'sharp';
 import nextConfig from '../next.config.ts';
+import { replaceKeepingTime } from './replace-file.ts';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'route-'));
 after(() => {
@@ -137,6 +138,26 @@ void test('a file that cannot be stripped is never sent', async (t) => {
   assert.equal(lines().length, 2);
   assert.match(lines()[0] ?? '', /notes\.jpg": .*unsupported image format/);
   assert.match(lines()[1] ?? '', /half\.jpg": .*premature end/);
+});
+
+void test('a damaged photo is opened and logged once, until it changes', async (t) => {
+  const logged = t.mock.method(console, 'error', () => undefined);
+  const opened = t.mock.method(fs.promises, 'open');
+  const half = photo.subarray(0, photo.length / 2);
+  for (const together of [true, false]) {
+    const name = `again-${together}.jpg`;
+    fs.writeFileSync(at(name), half);
+    logged.mock.resetCalls();
+    opened.mock.resetCalls();
+    if (together)
+      await Promise.all(Array.from({ length: 10 }, () => get(name)));
+    for (let i = 0; i < 10; i++) assert.equal((await get(name)).status, 404);
+    assert.equal(opened.mock.callCount(), 1, name);
+    assert.equal(logged.mock.callCount(), 1, name);
+
+    replaceKeepingTime(at(name), photo);
+    assert.equal((await get(name)).status, 200, name);
+  }
 });
 
 void test('a photo the disk fails to give is a 503, and the log says why', async (t) => {

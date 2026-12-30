@@ -1,6 +1,6 @@
 import fs from 'fs';
-import { isNoFile, mediaFilePath } from '@/lib/image-src';
-import { fileVersion, sanitizeCached } from '@/lib/media';
+import { isDiskError, isNoFile, mediaFilePath } from '@/lib/image-src';
+import { fileVersion, logFailure, sanitizeCached } from '@/lib/media';
 
 /**
  * The only reader of `media/`. `/_next/image` fetches through here too, so even
@@ -20,14 +20,12 @@ const SANDBOX =
 
 /** Never the original bytes: 503 when the disk failed, else 404. */
 function refuse(file: string, error: unknown): Response {
-  // Quiet, or visitors could fill the log with made-up addresses.
-  if (isNoFile(error)) return new Response(null, { status: 404 });
-  const { code, message, syscall } = error as NodeJS.ErrnoException;
-  // Quoted, so a line break in the address stays on this line.
-  console.error(
-    `[media] cannot send ${JSON.stringify(file)}: ${code ?? message}`,
-  );
-  return new Response(null, { status: syscall ? 503 : 404 });
+  // Quiet, or visitors could fill the log. Damage has been logged once.
+  if (isNoFile(error) || !isDiskError(error)) {
+    return new Response(null, { status: 404 });
+  }
+  logFailure(file, error);
+  return new Response(null, { status: 503 });
 }
 
 export async function GET(

@@ -215,7 +215,7 @@ void test('a cover drawn whole does not break the page in development', async ()
   }
 });
 
-void test('check:content reports a cover that cannot be drawn', () => {
+void test('check:content reports a cover or a gallery photo that cannot be drawn', () => {
   fs.rmSync(path.join(root, 'content'), { recursive: true, force: true });
   for (const name of ['good', ...Object.keys(BROKEN)]) {
     write(
@@ -223,15 +223,21 @@ void test('check:content reports a cover that cannot be drawn', () => {
       `---\n${META}coverImage: '/media/images/${name}.jpg'\n---\n`,
     );
   }
+  // No page names the photos of a gallery, so the folder is read.
+  const gallery = 'portfolio/photography/checked';
+  write(`content/${gallery}.mdx`, `---\n${META}---\n`);
+  write(`media/${gallery}/fine.jpg`, photo);
+  write(`media/${gallery}/half.jpg`, BROKEN.cut ?? '');
   const script = new URL('../scripts/check-content.ts', import.meta.url);
   const { stderr } = spawnSync(process.execPath, [fileURLToPath(script)], {
     encoding: 'utf8',
   });
   assert.match(stderr, /missing\.jpg" has no file under media/);
   for (const name of ['empty', 'text', 'cut']) {
-    assert.ok(stderr.includes(`${name}.jpg" is damaged or not an image`), name);
+    assert.ok(stderr.includes(`${name}.jpg" is damaged, unreadable,`), name);
   }
-  assert.match(stderr, /^4 error\(s\):$/m);
+  assert.match(stderr, /checked\.mdx: photo "half\.jpg" is damaged/);
+  assert.match(stderr, /^5 error\(s\):$/m);
 });
 
 void test('no card waits more than 0.6 s to appear', async () => {

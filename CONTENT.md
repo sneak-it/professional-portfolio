@@ -108,7 +108,7 @@ rather than report:
   does nothing), unparseable dates, a `draft` that is the string `'true'` rather than a
   boolean, a list where text belongs or text where a list belongs (the page would drop the
   value), covers and links as above, About skills and interests with no `name` or an
-  unknown `icon`, and `alt` keys that match no photo.
+  unknown `icon`, `alt` keys that match no photo, and damaged photos in a gallery.
 - **Across files:** a filename that cannot be a URL, and colliding tag spellings.
 
 Also prints the full tag vocabulary with counts. Exits non-zero on error. CI runs it on

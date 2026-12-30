@@ -10,6 +10,7 @@ export default function LightboxTrigger({
   alt,
   width,
   height,
+  unoptimized,
   className = '',
   style,
   children,
@@ -26,6 +27,7 @@ export default function LightboxTrigger({
       data-alt={alt}
       data-width={width}
       data-height={height}
+      data-unoptimized={unoptimized}
       aria-haspopup="dialog"
       aria-label={alt ? `View image: ${alt}` : 'View image'}
       className={`cursor-zoom-in ${className}`.trim()}

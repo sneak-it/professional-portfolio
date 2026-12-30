@@ -15,11 +15,11 @@ import {
   readMdxFile,
 } from '../lib/content.ts';
 import { isSafeHref } from '../lib/href.ts';
-import { loadableCover } from '../lib/image.ts';
+import { loadableCover, photoDimensions } from '../lib/image.ts';
 import { hasFile, mediaDir, ownUrl, publicSrc } from '../lib/image-src.ts';
 import { mdxPlugins, mdxProblem } from '../lib/mdx-plugins.ts';
 import { navLinks } from '../lib/nav.ts';
-import { PORTFOLIO_SECTIONS } from '../lib/portfolio.ts';
+import { PORTFOLIO_SECTIONS, listGalleryImageFiles } from '../lib/portfolio.ts';
 import {
   IMAGE_IN,
   LINK_IN,
@@ -136,6 +136,8 @@ function checkText(file: string, key: string, value: unknown) {
   error(file, `${key} must be text, not ${got}`);
 }
 
+const UNUSABLE = 'is damaged, unreadable, too large, or not an image';
+
 /** An image the page would leave out or draw broken. */
 async function checkImage(
   file: string,
@@ -154,7 +156,7 @@ async function checkImage(
   } else if (!hasFile(address)) {
     error(file, `${label} "${src}" has no file under media/`);
   } else if ((await loadableCover(address)) === '') {
-    error(file, `${label} "${src}" is damaged or not an image`);
+    error(file, `${label} "${src}" ${UNUSABLE}`);
   }
 }
 
@@ -349,6 +351,16 @@ function checkAlt(file: string, slug: string, value: unknown) {
   }
 }
 
+/** Photos the gallery would leave out. */
+async function checkPhotos(file: string, slug: string) {
+  const folder = path.join(mediaDir(), 'portfolio/photography', slug);
+  for (const photo of listGalleryImageFiles(slug)) {
+    await photoDimensions(path.join(folder, photo)).catch(() => {
+      error(file, `photo "${photo}" ${UNUSABLE}`);
+    });
+  }
+}
+
 async function checkFile(dir: string, slug: string, schema: Schema) {
   const file = path.join(dir, `${slug}.mdx`);
   if (safeSlug(slug) !== slug) {
@@ -411,7 +423,10 @@ async function checkFile(dir: string, slug: string, schema: Schema) {
   }
 
   if (schema.tags) checkTags(file, data.tags);
-  if (schema === GALLERY) checkAlt(file, slug, data.alt);
+  if (schema === GALLERY) {
+    checkAlt(file, slug, data.alt);
+    await checkPhotos(file, slug);
+  }
 
   if (schema.bodyCards !== null) {
     await checkMdx(file, parsed.content, page, { cards: schema.bodyCards });

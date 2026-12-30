@@ -1,24 +1,34 @@
 import fs from 'fs';
 import sharp from 'sharp';
-import { LOCAL_IMAGE_RE, mediaFilePath } from './image-src.ts';
-import { MAX_EDGE, checkPhoto, isOpaque } from './media.ts';
+import { mediaFilePath } from './image-src.ts';
+import {
+  MAX_BYTES,
+  MAX_EDGE,
+  attempt,
+  checkPhoto,
+  fileVersion,
+  isOpaque,
+} from './media.ts';
 
 /**
- * Server-only: a dimension read memoized by (path, mtime). The gallery scan and
+ * Server-only: a dimension read memoized by file version. The gallery scan and
  * the MDX <img> renderer stamp it to avoid CLS. lib/media.ts serves the bytes.
  */
 
 interface Size {
   width: number;
   height: number;
+  /** Set for an SVG, whatever its name: the optimizer refuses it. */
+  unoptimized?: true;
 }
 
-interface Measured extends Size {
-  mtimeMs: number;
-  ctimeMs: number;
+interface Measured {
+  version: string;
+  size: Size;
+  mayBeLarge: boolean;
   // Set by measureCover on first use.
   opaque?: boolean;
-  // Set by photoDimensions on first use.
+  // Set by checked on first use.
   opens?: true;
 }
 
@@ -26,32 +36,40 @@ const dimensionCache = new Map<string, Measured>();
 // About 0.4 MB when full.
 const DIMENSION_CACHE_MAX = 2000;
 
-export async function imageDimensions(imagePath: string): Promise<Size> {
-  const { width, height } = await measure(imagePath);
-  return { width, height };
-}
-
 async function measure(imagePath: string): Promise<Measured> {
-  const { mtimeMs, ctimeMs } = await fs.promises.stat(imagePath);
+  const version = fileVersion(await fs.promises.stat(imagePath));
   const cached = dimensionCache.get(imagePath);
-  if (cached?.mtimeMs === mtimeMs && cached.ctimeMs === ctimeMs) return cached;
+  if (cached?.version === version) return cached;
 
   // sharp remembers files by path, so a replaced one would keep its old size.
   // Set here because every copy of sharp that loads turns this back on.
   sharp.cache(false);
-  const { width, height, orientation } = await sharp(imagePath).metadata();
-  if (!width || !height) throw new Error(`no dimensions in ${imagePath}`);
+  const { width, height, orientation, format, pages, hasAlpha } = await attempt(
+    'measure',
+    imagePath,
+    version,
+    () =>
+      sharp(imagePath)
+        .metadata()
+        // sharp hides a disk error, and reading the whole file shows it.
+        .catch(async () =>
+          sharp(await fs.promises.readFile(imagePath)).metadata(),
+        ),
+  );
 
   // Served pixels: quarter-turns (orientations 5-8) applied, long edge capped at
   // MAX_EDGE as sanitize() does. An SVG isn't resized, but only its ratio matters.
   const [w, h] =
     orientation && orientation >= 5 ? [height, width] : [width, height];
   const scale = Math.min(1, MAX_EDGE / Math.max(w, h));
+  const size = { width: Math.round(w * scale), height: Math.round(h * scale) };
+  const svg = format === 'svg';
+  // No encoder adds 1% to the raw pixels, so few images can be over the limit.
+  const raw = size.width * size.height * (pages ?? 1) * (hasAlpha ? 4 : 3);
   const entry: Measured = {
-    mtimeMs,
-    ctimeMs,
-    width: Math.round(w * scale),
-    height: Math.round(h * scale),
+    version,
+    size: svg ? { ...size, unoptimized: true } : size,
+    mayBeLarge: svg || raw * 1.01 > MAX_BYTES,
   };
 
   // Insertion-ordered eviction: a long-lived container serving a bind-mounted,
@@ -64,25 +82,31 @@ async function measure(imagePath: string): Promise<Measured> {
   return entry;
 }
 
-/** `imageDimensions`, but throws on a photo that is damaged past its header. */
-export async function photoDimensions(file: string): Promise<Size> {
+/** `measure`, but throws on an image that the photo route would refuse. */
+async function checked(file: string): Promise<Measured> {
   const m = await measure(file);
-  if (!m.opens) await checkPhoto(file);
+  if (!m.opens) await checkPhoto(file, m.mayBeLarge);
   m.opens = true;
-  return { width: m.width, height: m.height };
-}
-
-/**
- * `measure`, and a decode of the pixels, about 35 ms the first time. Throws on a
- * damaged file: one cut short still has a good header.
- */
-async function measureCover(file: string): Promise<Measured> {
-  const m = await measure(file);
-  m.opaque ??= await isOpaque(file);
   return m;
 }
 
-/** A cover's published address, or '' if its file is missing or damaged. */
+/** Served size of an image. Throws on one that cannot be served. */
+export async function photoDimensions(file: string): Promise<Size> {
+  return (await checked(file)).size;
+}
+
+/** `checked`, and a decode of the pixels, about 35 ms the first time. */
+async function measureCover(file: string): Promise<Measured> {
+  const m = await checked(file);
+  m.opaque ??= await isOpaque(file).catch((error: unknown) => {
+    // A browser can draw an SVG that sharp cannot.
+    if (m.size.unoptimized) return false;
+    throw error;
+  });
+  return m;
+}
+
+/** A cover's published address, or '' if its file is missing or cannot be served. */
 export async function loadableCover(
   src: string | null | undefined,
 ): Promise<string> {
@@ -99,15 +123,12 @@ export async function loadableCover(
 
 /**
  * Intrinsic width/height for a local (media/) image, read on the server to
- * reserve layout space. Null for an unreadable file or unmeasurable extension.
+ * reserve layout space. Null for one that cannot be served.
  */
-export async function localImageDimensions(
-  src: string,
-): Promise<{ width: number; height: number } | null> {
-  if (!LOCAL_IMAGE_RE.test(src)) return null;
+export async function localImageDimensions(src: string): Promise<Size | null> {
   try {
     const file = mediaFilePath(src);
-    return file === null ? null : await imageDimensions(file);
+    return file === null ? null : await photoDimensions(file);
   } catch {
     return null;
   }
@@ -155,7 +176,6 @@ export async function coverFit(
   box?: number,
   maxCrop = 0.25,
 ): Promise<CoverFit | null> {
-  if (!src || !LOCAL_IMAGE_RE.test(src)) return null;
   let m: Measured;
   try {
     const file = mediaFilePath(src);
@@ -165,12 +185,12 @@ export async function coverFit(
     return null;
   }
 
-  const svg = /\.svg$/i.test(src);
-  const cap = svg ? {} : { maxWidth: m.width, maxHeight: m.height };
+  const { width, height, unoptimized: svg } = m.size;
+  const cap = svg ? {} : { maxWidth: width, maxHeight: height };
   if (!m.opaque) return { backdrop: 'panel', ...cap };
-  const r = box && Number.isFinite(box) ? m.width / m.height / box : 1;
+  const r = box && Number.isFinite(box) ? width / height / box : 1;
   const crop = 1 - Math.min(r, 1 / r);
-  if (crop > maxCrop || (!svg && m.width < MIN_FILL_WIDTH)) {
+  if (crop > maxCrop || (!svg && width < MIN_FILL_WIDTH)) {
     return { backdrop: 'blur', ...cap };
   }
   return null;

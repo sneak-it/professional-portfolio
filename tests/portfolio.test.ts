@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test, { after, beforeEach } from 'node:test';
 import sharp from 'sharp';
+import { replaceKeepingTime } from './replace-file.ts';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'portfolio-'));
 after(() => {
@@ -233,4 +234,60 @@ void test('gallery photos are in order, described, and less any that is damaged'
     ],
   );
   assert.equal(logged.mock.callCount(), 2);
+
+  // Known by now, so another ten visits neither open nor log them.
+  const opened = t.mock.method(fs.promises, 'readFile');
+  await Promise.all(
+    Array.from({ length: 10 }, () => getPhotographyGallery('walk')),
+  );
+  assert.equal(logged.mock.callCount(), 2);
+  assert.equal(opened.mock.callCount(), 0);
+
+  replaceKeepingTime(path.join(photos, 'IMG_4.jpg'), photo);
+  assert.equal((await getPhotographyGallery('walk'))?.images.length, 4);
+});
+
+void test('a damaged photo is checked once by simultaneous visits, and a disk error is not remembered', async (t) => {
+  const logged = t.mock.method(console, 'error', () => undefined);
+  const entries = path.join(root, 'portfolio/photography');
+  const photos = path.join(root, 'media/portfolio/photography/busy');
+  fs.mkdirSync(entries, { recursive: true });
+  fs.mkdirSync(photos, { recursive: true });
+  fs.writeFileSync(path.join(entries, 'busy.mdx'), '---\ntitle: Busy\n---\n');
+  const photo = await sharp({
+    create: { width: 9, height: 6, channels: 3, background: '#c33' },
+  })
+    .png({ compressionLevel: 0 })
+    .toBuffer();
+  fs.writeFileSync(path.join(photos, 'cut.png'), photo.subarray(0, -80));
+  fs.writeFileSync(path.join(photos, 'text.png'), 'not a photo');
+  fs.writeFileSync(path.join(photos, 'whole.png'), photo);
+  const visit = async () =>
+    (await getPhotographyGallery('busy'))?.images.map(({ id }) => id);
+
+  const error = Object.assign(new Error('EIO'), {
+    code: 'EIO',
+    syscall: 'read',
+  });
+  const failing = t.mock.method(fs.promises, 'readFile', () =>
+    Promise.reject(error),
+  );
+  assert.deepEqual(await visit(), []);
+  failing.mock.restore();
+  assert.equal(logged.mock.callCount(), 3);
+  logged.mock.resetCalls();
+
+  const read = t.mock.method(fs.promises, 'readFile');
+  const lists = await Promise.all(Array.from({ length: 10 }, visit));
+  for (const list of lists) assert.deepEqual(list, ['whole.png']);
+  const opened = read.mock.calls.map(({ arguments: [file] }) =>
+    path.basename(file as string),
+  );
+  assert.deepEqual(opened.sort(), ['cut.png', 'text.png', 'whole.png']);
+  const lines = logged.mock.calls
+    .map((call) => call.arguments.join(' '))
+    .sort();
+  assert.equal(lines.length, 2);
+  assert.match(lines[0] ?? '', /cut\.png"/);
+  assert.match(lines[1] ?? '', /text\.png"/);
 });

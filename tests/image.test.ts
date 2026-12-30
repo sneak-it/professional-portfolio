@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
-import { coverFit, coverSizes, imageDimensions } from '../lib/image.ts';
+import { coverFit, coverSizes, photoDimensions } from '../lib/image.ts';
 import { isLocalSrc, mediaDir, mediaFilePath } from '../lib/image-src.ts';
 
 // Passing undefined reads the variable, which a developer may have set.
@@ -81,15 +81,15 @@ void test('a replaced image is measured again, whatever sharp remembers', async 
   };
   try {
     await write(60, 1);
-    assert.equal((await imageDimensions(file)).width, 60);
+    assert.equal((await photoDimensions(file)).width, 60);
     await write(90, 2);
-    assert.equal((await imageDimensions(file)).width, 90);
+    assert.equal((await photoDimensions(file)).width, 90);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 
-void test('imageDimensions reports the served size: turned, long edge capped', async (t) => {
+void test('photoDimensions reports the served size: turned, long edge capped', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'image-test-'));
   t.after(() => {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -108,15 +108,15 @@ void test('imageDimensions reports the served size: turned, long edge capped', a
     await img.jpeg().toFile(file);
     return file;
   };
-  assert.deepEqual(await imageDimensions(await write('big.jpg', 5000, 2000)), {
+  assert.deepEqual(await photoDimensions(await write('big.jpg', 5000, 2000)), {
     width: 3840,
     height: 1536,
   });
   assert.deepEqual(
-    await imageDimensions(await write('turned.jpg', 5000, 2000, 6)),
+    await photoDimensions(await write('turned.jpg', 5000, 2000, 6)),
     { width: 1536, height: 3840 },
   );
-  assert.deepEqual(await imageDimensions(await write('small.jpg', 600, 400)), {
+  assert.deepEqual(await photoDimensions(await write('small.jpg', 600, 400)), {
     width: 600,
     height: 400,
   });

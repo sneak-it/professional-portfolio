@@ -7,6 +7,7 @@ export interface LightboxImage {
   alt: string;
   width: number;
   height: number;
+  unoptimized?: boolean;
 }
 
 // A sizes without vw lists every configured width; the lightbox picks per
@@ -16,8 +17,16 @@ export function toSlide({
   alt,
   width,
   height,
+  unoptimized,
 }: LightboxImage): SlideImage {
-  const { props } = getImageProps({ src, alt, width, height, sizes: '1px' });
+  const { props } = getImageProps({
+    src,
+    alt,
+    width,
+    height,
+    unoptimized,
+    sizes: '1px',
+  });
   return {
     src: props.src,
     alt,

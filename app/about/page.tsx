@@ -3,6 +3,7 @@ import { CachedMDX } from '@/components/MDXComponents';
 import JsonLd from '@/components/JsonLd';
 import { profilePageJsonLd } from '@/lib/jsonld';
 import { getAbout } from '@/lib/about';
+import { localImageDimensions } from '@/lib/image';
 import { pageMetadata } from '@/lib/metadata';
 import { avatarSrc, siteConfig } from '@/lib/site';
 
@@ -16,7 +17,7 @@ export function generateMetadata() {
   return pageMetadata({ title: 'About', description, path: '/about' });
 }
 
-export default function AboutPage() {
+export default async function AboutPage() {
   const {
     heading,
     skills,
@@ -27,6 +28,8 @@ export default function AboutPage() {
     interestsBlurb,
     content,
   } = getAbout(FALLBACK_DESCRIPTION);
+  const avatar = avatarSrc() ?? '';
+  const avatarDims = await localImageDimensions(avatar);
 
   return (
     <>
@@ -35,7 +38,8 @@ export default function AboutPage() {
         name={siteConfig.name}
         heading={heading}
         linkedin={siteConfig.social.linkedin}
-        avatarUrl={avatarSrc()}
+        avatarUrl={avatarDims ? avatar : null}
+        avatarUnoptimized={avatarDims?.unoptimized}
         skills={skills}
         interests={interests}
         skillsHeading={skillsHeading}

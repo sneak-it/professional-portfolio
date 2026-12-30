@@ -1,7 +1,14 @@
 import fs from 'fs';
 import path from 'path';
 import { loadableCover, photoDimensions } from './image.ts';
-import { hasFile, mediaDir, publicName, publicSrc } from './image-src.ts';
+import {
+  hasFile,
+  isDiskError,
+  mediaDir,
+  publicName,
+  publicSrc,
+} from './image-src.ts';
+import { logFailure } from './media.ts';
 import {
   contentDir,
   isDraft,
@@ -44,6 +51,7 @@ export interface PortfolioImage {
   alt: string;
   width: number;
   height: number;
+  unoptimized?: true;
 }
 
 /** Project-style item (technology-consulting, open-source). */
@@ -192,7 +200,7 @@ export function getProjectItems(section: SectionSlug): ProjectSummary[] {
 const IMAGE_FILE_RE = /\.(jpe?g|png|webp|gif)$/i;
 
 /** Image filenames in a gallery's folder. */
-function listGalleryImageFiles(slug: string): string[] {
+export function listGalleryImageFiles(slug: string): string[] {
   return listDir(path.join(mediaPhotographyDirectory, slug))
     .filter((file) => IMAGE_FILE_RE.test(file))
     .sort(byName);
@@ -259,18 +267,18 @@ async function scanImages(
     listGalleryImageFiles(slug).map(async (file) => {
       const imagePath = path.join(imagesDir, file);
       try {
-        const { width, height } = await photoDimensions(imagePath);
+        const size = await photoDimensions(imagePath);
         return {
           id: publicName(file),
           src: photoSrc(slug, file),
           // Filled in by the caller when frontmatter has nothing: a filename is
           // worse than useless read aloud.
           alt: alt[file] ?? '',
-          width,
-          height,
+          ...size,
         };
-      } catch (e) {
-        console.error(`Error reading image ${imagePath}`, e);
+      } catch (error) {
+        // Damage has been logged once.
+        if (isDiskError(error)) logFailure(imagePath, error);
         return null;
       }
     }),

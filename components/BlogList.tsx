@@ -26,7 +26,11 @@ export default function BlogList({
   activeTag,
 }: {
   posts: Array<
-    BlogPostSummary & { coverAspect?: number; coverFit?: CoverFit | null }
+    BlogPostSummary & {
+      coverAspect?: number;
+      coverFit?: CoverFit | null;
+      coverUnoptimized?: boolean;
+    }
   >;
   currentPage: number;
   totalPages: number;
@@ -126,6 +130,7 @@ export default function BlogList({
                   priority={index === 0}
                   sizes="(max-width: 48rem) 100vw, 20rem"
                   fit={post.coverFit}
+                  unoptimized={post.coverUnoptimized}
                   className="transition-transform duration-700 group-hover:scale-105"
                 />
               </div>

@@ -138,6 +138,7 @@ export function galleryJsonLd(
           alt: img.alt,
           width: img.width,
           height: img.height,
+          unoptimized: img.unoptimized,
           sizes: '100vw',
         }).props.src,
       ),

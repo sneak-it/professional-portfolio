@@ -43,8 +43,8 @@ export function mediaDir(raw = process.env.MEDIA_DIR): string {
 /** `MEDIA_NAME_KEY`; blank leaves file names public. */
 const nameKey = () => process.env.MEDIA_NAME_KEY?.trim();
 
-/** Extensions of images that can be measured. */
-export const LOCAL_IMAGE_RE = /\.(jpe?g|png|webp|gif|svg)$/i;
+/** Extensions that a public name keeps. */
+const LOCAL_IMAGE_RE = /\.(jpe?g|png|webp|gif|svg)$/i;
 
 /**
  * What an image is called in public, since its file name can hold a date or a
@@ -203,6 +203,11 @@ const NO_FILE = new Set([
 /** False for a disk or permission failure, which says nothing about the file. */
 export function isNoFile(error: unknown): boolean {
   return NO_FILE.has((error as NodeJS.ErrnoException).code ?? '');
+}
+
+/** True for a failure to read, rather than of what was read. */
+export function isDiskError(error: unknown): boolean {
+  return (error as NodeJS.ErrnoException).syscall !== undefined;
 }
 
 /** True when a `/media/` address has no file, and not when the disk failed. */

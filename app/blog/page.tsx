@@ -117,6 +117,7 @@ export default async function Blog({
         ...(dims && {
           coverAspect: dims.width / dims.height,
           coverFit: await coverFit(image),
+          coverUnoptimized: dims.unoptimized,
         }),
       };
     }),

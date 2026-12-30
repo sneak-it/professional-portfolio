@@ -30,6 +30,7 @@ export default async function ProjectDetailClient({
       priority
       sizes="(max-width: 64rem) 100vw, 29rem"
       fit={await coverFit(project.coverImage)}
+      unoptimized={dims?.unoptimized}
     />
   ) : null;
 

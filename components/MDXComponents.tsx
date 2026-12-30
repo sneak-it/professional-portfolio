@@ -99,7 +99,7 @@ async function SafeImage({
   // Dimensions come from disk to avoid layout shift. Measured rasters get a
   // srcset from the optimizer; SVG and unmeasured files stay a plain <img>.
   const dims = await localImageDimensions(src);
-  if (dims && !/\.svg$/i.test(src)) {
+  if (dims && !dims.unoptimized) {
     const image = (
       <Image
         src={src}
@@ -125,12 +125,13 @@ async function SafeImage({
       </LightboxTrigger>
     );
   }
-  // `dims` then `rest` so an explicit width/height in MDX still wins, then the
+  // The size then `rest` so an explicit width/height in MDX still wins, then the
   // security attributes last so authored ones cannot override them.
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      {...dims}
+      width={dims?.width}
+      height={dims?.height}
       {...rest}
       src={src}
       alt={alt}
@@ -308,7 +309,9 @@ function SafeCoverCard(props: ComponentPropsWithoutRef<typeof CoverCard>) {
 async function SafeCoverImage(
   props: ComponentPropsWithoutRef<typeof CoverImage>,
 ) {
-  return <CoverImage {...props} src={await loadableCover(props.src)} />;
+  const src = await loadableCover(props.src);
+  const unoptimized = (await localImageDimensions(src))?.unoptimized;
+  return <CoverImage {...props} src={src} unoptimized={unoptimized} />;
 }
 
 export const mdxComponents = {

@@ -64,6 +64,7 @@ export default function GalleryView({
               alt={image.alt}
               width={image.width}
               height={image.height}
+              unoptimized={image.unoptimized}
               sizes="(max-width: 40rem) 100vw, (max-width: 64rem) 50vw, (max-width: 80rem) 33vw, 25rem"
               loading={i === 0 ? 'eager' : 'lazy'}
               fetchPriority={i === 0 ? 'high' : 'auto'}

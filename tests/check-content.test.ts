@@ -26,7 +26,7 @@ function check(name: string, files: Record<string, string>) {
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>';
   fs.writeFileSync(path.join(media, 'my pic.svg'), svg);
   fs.writeFileSync(path.join(media, 'broken.jpg'), 'text');
-  fs.writeFileSync(path.join(media, 'portfolio/photography/trip/1.jpg'), '');
+  fs.writeFileSync(path.join(media, 'portfolio/photography/trip/1.jpg'), svg);
   const { status, stderr } = spawnSync(
     process.execPath,
     [fileURLToPath(new URL('../scripts/check-content.ts', import.meta.url))],
@@ -133,7 +133,7 @@ void test('images and charts a body cannot show are named', () => {
     }).sort(),
     [
       'blog/post.mdx: body image "" is not a site-relative media path (in a file name, write # as %23, ? as %3F, % as %25)',
-      'blog/post.mdx: body image "/media/broken.jpg" is damaged or not an image',
+      'blog/post.mdx: body image "/media/broken.jpg" is damaged, unreadable, too large, or not an image',
       'blog/post.mdx: body image "/media/gone.jpg" has no file under media/',
       'blog/post.mdx: body image "/media/none.png" has no file under media/',
       'blog/post.mdx: body image "https://n/a.png" is not a site-relative media path (in a file name, write # as %23, ? as %3F, % as %25)',
