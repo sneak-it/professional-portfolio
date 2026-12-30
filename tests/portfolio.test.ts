@@ -63,28 +63,33 @@ void test('non-text values and unknown section keys are ignored', () => {
   assert.equal(getSection('bogus'), null);
 });
 
-void test('galleryPhotosChanged takes the newest of the folder and its photos', () => {
+void test('galleryPhotosChanged is the day photos were added, not taken', () => {
   const dir = path.join(root, 'media/portfolio/photography/trip');
-  const at = (iso: string) => new Date(iso);
+  const photo = path.join(dir, 'a.jpg');
+  const setTime = (file: string, iso: string) => {
+    fs.utimesSync(file, new Date(iso), new Date(iso));
+  };
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'a.jpg'), '');
-  fs.writeFileSync(path.join(dir, 'notes.txt'), '');
-  fs.utimesSync(path.join(dir, 'a.jpg'), at('2026-01-01'), at('2026-01-01'));
-  fs.utimesSync(
-    path.join(dir, 'notes.txt'),
-    at('2026-06-01'),
-    at('2026-06-01'),
-  );
-  fs.utimesSync(dir, at('2026-02-01'), at('2026-02-01'));
-  assert.equal(
-    galleryPhotosChanged('trip')?.toISOString(),
-    '2026-02-01T00:00:00.000Z',
-  );
-  fs.utimesSync(path.join(dir, 'a.jpg'), at('2026-03-01'), at('2026-03-01'));
-  assert.equal(
-    galleryPhotosChanged('trip')?.toISOString(),
-    '2026-03-01T00:00:00.000Z',
-  );
+  fs.writeFileSync(photo, '');
+  setTime(photo, '2020-03-01T09:15:00Z');
+  setTime(dir, '2020-02-01T18:30:12.345Z');
+  const day = new Date('2020-02-01');
+  assert.deepEqual(galleryPhotosChanged('trip'), day);
+
+  const added = path.join(dir, 'b.jpg');
+  for (const change of [
+    () => {
+      fs.writeFileSync(added, '');
+      setTime(added, '2019-07-04T18:30:12Z');
+    },
+    () => {
+      fs.rmSync(added);
+    },
+  ]) {
+    setTime(dir, '2020-02-01');
+    change();
+    assert.ok((galleryPhotosChanged('trip') ?? day) > day);
+  }
   assert.equal(galleryPhotosChanged('missing'), undefined);
 });
 

@@ -203,20 +203,16 @@ function photoSrc(slug: string, file: string): string {
 }
 
 /**
- * Newest mtime of a gallery's media folder and photos. The folder's moves when
- * a photo is added or removed, even if the copy kept the file's old mtime.
+ * Day a photo was last added to or removed from a gallery, for the sitemap.
+ * Never a photo's own time, which can be when it was taken.
  */
 export function galleryPhotosChanged(slug: string): Date | undefined {
-  const dir = path.join(mediaPhotographyDirectory, slug);
-  const files = listGalleryImageFiles(slug).map((file) => path.join(dir, file));
-  const times = [dir, ...files].flatMap((file) => {
-    try {
-      return [fs.statSync(file).mtimeMs];
-    } catch {
-      return [];
-    }
-  });
-  return times.length > 0 ? new Date(Math.max(...times)) : undefined;
+  try {
+    const { mtime } = fs.statSync(path.join(mediaPhotographyDirectory, slug));
+    return new Date(mtime.setUTCHours(0, 0, 0, 0));
+  } catch {
+    return undefined;
+  }
 }
 
 /**
