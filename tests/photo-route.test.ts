@@ -14,6 +14,7 @@ after(() => {
 const at = (name: string) => path.join(root, 'media', name);
 fs.mkdirSync(at('folder'), { recursive: true });
 process.env.MEDIA_DIR = path.join(root, 'media');
+delete process.env.MEDIA_NAME_KEY;
 // The photo route stores its copies under the working directory.
 process.chdir(root);
 

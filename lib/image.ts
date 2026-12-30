@@ -1,6 +1,6 @@
 import fs from 'fs';
 import sharp from 'sharp';
-import { mediaFilePath } from './image-src.ts';
+import { mediaFilePath, publicSrc } from './image-src.ts';
 import { MAX_EDGE, checkPhoto, isOpaque } from './media.ts';
 
 /**
@@ -82,15 +82,17 @@ async function measureCover(file: string): Promise<Measured> {
   return m;
 }
 
-/** A cover's `src`, or '' if its file is missing or damaged: then it has none. */
+/** The address to publish for a cover, or '' if its file is missing or damaged. */
 export async function loadableCover(
   src: string | null | undefined,
 ): Promise<string> {
-  const file = mediaFilePath(src);
-  if (!src || file === null) return '';
+  if (!src) return '';
+  const address = publicSrc(src);
+  const file = mediaFilePath(address);
+  if (file === null) return '';
   try {
     await measureCover(file);
-    return src;
+    return address;
   } catch {
     return '';
   }

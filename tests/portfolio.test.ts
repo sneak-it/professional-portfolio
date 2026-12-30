@@ -14,6 +14,7 @@ beforeEach(() => {
   fs.rmSync(root, { recursive: true, force: true });
   fs.mkdirSync(root);
 });
+delete process.env.MEDIA_NAME_KEY;
 process.env.CONTENT_DIR = root;
 process.env.MEDIA_DIR = path.join(root, 'media');
 const {

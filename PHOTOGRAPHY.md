@@ -22,6 +22,26 @@ underscores in that name.
 There is no list of images to maintain. The folder is scanned per request, so adding or
 removing a file changes the gallery immediately, with no rebuild and no edit to the MDX.
 
+## Hiding file names
+
+**Highly recommended, once, before you publish images.** A phone names a photo after the date
+and time it was taken, and that name is part of the photo's address. To hide the names of all
+your images, set a secret key in `.env`, then run `docker compose up -d`:
+
+```bash
+openssl rand -hex 32   # paste the result after MEDIA_NAME_KEY= in .env
+```
+
+`PXL_20230704_183012345.jpg` is then published as something like `e9e43ec6990c985c9700.jpg`,
+and no longer opens under its own name.
+
+- **You keep using the file names.** Posts, covers, `alt`, and the order of a gallery go by
+  the file on disk: write `![](/media/images/blog/boat.jpg)`, and the page shows the hidden
+  name.
+- **Keep the key** with your backups. The addresses stay the same across restarts, updates,
+  and moves, but a new key changes all of them.
+- **Folder names stay public**, as in `/media/images/smith-wedding/`.
+
 ## Adding a gallery
 
 1. Create the MDX file, for example `content/portfolio/photography/iceland.mdx`:
@@ -38,7 +58,8 @@ removing a file changes the gallery immediately, with no rebuild and no edit to 
    ```
 
 2. Create `media/portfolio/photography/iceland/`.
-3. Drop the photographs in. Straight off the camera or phone is fine; see
+3. Drop the photographs in. Straight off the camera or phone is fine once you
+   [hide the file names](#hiding-file-names); see
    [What happens to your photograph](#what-happens-to-your-photograph).
 4. Load `/portfolio/photography/iceland`.
 
@@ -51,7 +72,7 @@ An empty folder is not an error. The gallery renders with "No images in this gal
 | `title` | yes | Gallery heading, and the fallback alt text. Without one the gallery is left off the site |
 | `description` | yes | Subheading and meta description |
 | `date` | no | Sorts the gallery within the Photography listing, newest first |
-| `updated` | no | Your last change to the title, description, or alt text. Added, removed, or replaced photos count on their own |
+| `updated` | no | Your last change to the title, description, or alt text. Added and removed photos count on their own |
 | `coverImage` | no | Card image for the listing. Defaults to the first file in the folder, also when the file it names is missing |
 | `alt` | no | Per-file alt text, keyed by filename |
 | `draft` | no | `true`, or any value but `false`, hides it from listings while keeping the URL reachable |
@@ -114,11 +135,12 @@ from its pixels before sending it. Concretely, a photo off a phone:
 | Color profile (ICC) | present | removed, converted to sRGB |
 | Orientation | an EXIF flag | applied to the pixels |
 | Long edge | 6000px | at most 3840px |
+| File name | present | hidden, if you [set the key](#hiding-file-names) |
 
 The rebuild is the mechanism. Metadata is not filtered out block by block, it is simply
 never copied into the new image, so there is no list of tags to keep up to date.
 
-Each version of a file is rebuilt once, on its first request, and the stripped copy is
+Each version of a file is rebuilt on its first request, and the stripped copy is
 stored (the `media-cache` volume under compose). Changing the file starts a new version. So
 does anything else that moves its change time: `chmod`, `chown`, restoring a backup, or
 moving to another host.
@@ -142,8 +164,12 @@ Be clear-eyed about the limits:
 
 - **The picture itself.** If the frame shows a house number or a school uniform, stripping
   metadata changes nothing.
-- **The filename.** It appears in the URL. `dsc_0142.jpg` says nothing;
-  `back-garden-42-oak-street.jpg` says plenty.
+- **The filename**, unless you [hide it](#hiding-file-names). It is in the address, and in the
+  name of a downloaded copy. `dsc_0142.jpg` says nothing; `back-garden-42-oak-street.jpg`
+  says plenty.
+- **Images no page shows.** Anyone who has the address of an image in `media/` can open it,
+  also from a draft. With public file names, they can guess it too. Keep private ones
+  elsewhere.
 - **Anything already published.** Copies that Slack, Google or the Internet Archive have
   already fetched are beyond reach, and a photo committed to git stays in the history.
 - **SVG.** Sent as drawn, with metadata removed only where that is safe. A photo inside one
@@ -203,7 +229,7 @@ rather than merely documented:
 
 - **Nothing in `public/`.** That directory *is* served verbatim by Next, so a photo there
   would bypass stripping entirely. Any file there but `.gitkeep` fails the test.
-- **No committed image carries metadata.** `media/portfolio/` is gitignored, but anything
+- **No committed image carries EXIF, XMP or IPTC.** `media/portfolio/` is gitignored, but anything
   else under `media/` can still be committed, a blog cover for instance. Stripping on the
   way out does not help if the original is also downloadable from the repository.
 
@@ -213,13 +239,13 @@ If the second one fails, strip that file and `git add` it again: the test reads 
 
 Removing a file removes it from the gallery on the next request, and the site stops
 serving it at once, resized copies included. A CDN or browser that already has the photo
-may keep it for about a week.
+may keep it for up to two weeks.
 
-Replacing a file **under the same name** shows up on its own within about two weeks. The
-optimizer re-checks the original once its own copy is a week old (`images.minimumCacheTTL`),
-and a CDN or browser may keep the old image for up to another week. A purge cannot shorten
-the first week, because the optimizer's copy lives on the server. To publish a change
-immediately, give the file a new name, and update `coverImage` if it named the old one.
+To replace a photo, give the new file a new name and delete the old one, then update
+`coverImage` and `alt` if they named it. The change shows at once.
+
+Under the **same name**, visitors can get resized copies of the old photo for two weeks or
+more, and purging a CDN does not help, because those copies are stored on the server.
 
 ## Troubleshooting
 

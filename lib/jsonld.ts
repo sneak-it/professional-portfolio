@@ -3,6 +3,7 @@ import { getAbout } from './about';
 import { OG_IMAGE } from './metadata';
 import type { BlogPost } from './mdx';
 import type { GalleryItem, ProjectItem } from './portfolio';
+import { publicSrc } from './image-src';
 import { AVATAR_FALLBACK, absoluteUrl, avatarSrc, siteConfig } from './site';
 
 export const PERSON_ID = `${siteConfig.url}/#person`;
@@ -29,7 +30,8 @@ export function personJsonLd(): Record<string, unknown> {
   return {
     ...authorRef(),
     description: siteConfig.description,
-    ...(avatar && avatar !== AVATAR_FALLBACK && { image: absoluteUrl(avatar) }),
+    ...(avatar &&
+      avatar !== publicSrc(AVATAR_FALLBACK) && { image: absoluteUrl(avatar) }),
     ...(siteConfig.jobTitle && { jobTitle: siteConfig.jobTitle }),
     ...(siteConfig.profileUrls.length > 0 && {
       sameAs: siteConfig.profileUrls,

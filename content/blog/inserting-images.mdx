@@ -25,7 +25,7 @@ Inline images use plain Markdown syntax and render through the `SafeImage` compo
 
 ![Placeholder diagram served from the media directory](/media/images/blog/inline-demo.svg)
 
-The file above lives at `media/images/blog/inline-demo.svg` and is served at `/media/images/blog/inline-demo.svg`. Local paths satisfy the `img-src 'self'` rule in the Content Security Policy, so they need no configuration changes.
+The file above lives at `media/images/blog/inline-demo.svg` and is served at `/media/images/blog/inline-demo.svg`. With `MEDIA_NAME_KEY` set, you still write that address, and the page shows a hidden name in its place. Local paths satisfy the `img-src 'self'` rule in the Content Security Policy, so they need no configuration changes.
 
 Note that `media/` is not `public/`. Nothing in `media/` is served as a file: the route at `app/media/[...path]` re-encodes every raster on the way out, which is what strips EXIF (camera, timestamps, GPS) from photographs. Both the plain `<img>` above and `/_next/image` read through it, so there is no URL that returns your original file.
 
@@ -51,6 +51,6 @@ That is deliberate. It keeps the image optimizer from acting as a server-side fe
 
 The practical rule: put the file under `media/images/` (or `media/portfolio/` for galleries) and reference it root-relative. Covers and inline images may both be SVG.
 
-Spaces and accents in a file name work as they are in `image` and in `Figure`. In a plain Markdown image, write a space as `%20`. Everywhere, write `#` as `%23`, `?` as `%3F`, and `%` as `%25`, because those three have their own meaning in an address.
+Spaces and accents in a file name work as they are in `image` and in `Figure`. In a plain Markdown image, write a space as `%20`. Everywhere, write `#` as `%23`, `?` as `%3F`, and `%` as `%25`, because those three have their own meaning in an address. The name is public unless `MEDIA_NAME_KEY` is set, so keep it neutral: a photo straight off a phone is often named after the date and time it was taken.
 
 Always write meaningful alt text; it is passed straight through to the rendered image.

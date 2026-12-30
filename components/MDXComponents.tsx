@@ -25,7 +25,7 @@ import Stats, { Stat } from '@/components/Stats';
 import Surface from '@/components/Surface';
 import Timeline, { Milestone } from '@/components/Timeline';
 import { loadableCover, localImageDimensions } from '@/lib/image';
-import { isLocalSrc } from '@/lib/image-src';
+import { isLocalSrc, publicSrc } from '@/lib/image-src';
 import { isExternalHref, isSafeHref } from '@/lib/href';
 import { BLOCKED_TAGS, type ComponentName } from '@/lib/harden';
 import { contentDir } from '@/lib/content';
@@ -73,7 +73,7 @@ function SafeLink({ href, children, ...rest }: ComponentPropsWithoutRef<'a'>) {
   }
   if (href.startsWith('/')) {
     return (
-      <Link {...rest} href={href} prefetch={false}>
+      <Link {...rest} href={publicSrc(href)} prefetch={false}>
         {linked}
       </Link>
     );
@@ -86,14 +86,15 @@ function SafeLink({ href, children, ...rest }: ComponentPropsWithoutRef<'a'>) {
 }
 
 async function SafeImage({
-  src,
+  src: typed,
   alt = '',
   lightbox = true,
   ...rest
 }: ComponentPropsWithoutRef<'img'> & { lightbox?: boolean }) {
   // Off-origin sources render nothing, so a bad src is visible while
   // authoring. The CSP (`img-src 'self'`) blocks them in the browser too.
-  if (!isLocalSrc(src)) return null;
+  if (!isLocalSrc(typed)) return null;
+  const src = publicSrc(typed);
 
   // Dimensions come from disk to avoid layout shift. Measured rasters get a
   // srcset from the optimizer; SVG and unmeasured files stay a plain <img>.
@@ -301,7 +302,9 @@ function TaskCheckbox({ type, ...rest }: ComponentPropsWithoutRef<'input'>) {
 
 /** next/link throws without an href, so a card missing one renders nothing. */
 function SafeCoverCard(props: ComponentPropsWithoutRef<typeof CoverCard>) {
-  return isSafeHref(props.href) ? <CoverCard {...props} /> : null;
+  return isSafeHref(props.href) ? (
+    <CoverCard {...props} href={publicSrc(props.href)} />
+  ) : null;
 }
 
 async function SafeCoverImage(

@@ -14,6 +14,7 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), 'covers-'));
 after(() => {
   fs.rmSync(root, { recursive: true, force: true });
 });
+delete process.env.MEDIA_NAME_KEY;
 process.env.CONTENT_DIR = path.join(root, 'content');
 process.env.MEDIA_DIR = path.join(root, 'media');
 process.env.BLOG_POSTS_PER_PAGE = '50';

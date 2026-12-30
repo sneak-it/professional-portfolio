@@ -1,3 +1,4 @@
+import { createHmac } from 'crypto';
 import fs from 'fs';
 import path from 'path';
 
@@ -39,16 +40,64 @@ export function mediaDir(raw = process.env.MEDIA_DIR): string {
     : path.join(process.cwd(), 'media');
 }
 
+/** `MEDIA_NAME_KEY`; blank leaves file names public. */
+const nameKey = () => process.env.MEDIA_NAME_KEY?.trim();
+
 /**
- * Filesystem path backing a `/media/...` URL, or null if it resolves outside
- * `dir` or is not a plain path: `#`, `?` and `%` in a file name must be encoded.
- * SITE_AVATAR_URL and the route's `[...path]` both arrive from outside, so the
- * containment check is a real boundary.
+ * What an image is called in public, since its file name can hold a date or a
+ * place. From the name and the key alone, so it outlasts restarts and moves.
+ */
+export function publicName(file: string): string {
+  const key = nameKey();
+  if (!key) return file;
+  const hash = createHmac('sha256', key).update(file).digest('hex');
+  return hash.slice(0, 20) + path.extname(file).toLowerCase();
+}
+
+function namesIn(folder: string): string[] {
+  try {
+    return fs.readdirSync(/*turbopackIgnore: true*/ folder);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The address to publish for one typed by hand, which names an image by its file.
+ * Any other address comes back as it is.
+ */
+export function publicSrc(src: string): string {
+  const dir = mediaDir();
+  const full = nameKey() ? containedPath(src, dir) : null;
+  if (full === null || full === dir) return src;
+  if (!fs.existsSync(/*turbopackIgnore: true*/ full)) return src;
+  const folder = src.slice(0, src.lastIndexOf('/') + 1);
+  return folder + publicName(path.basename(full));
+}
+
+/**
+ * Filesystem path backing a published `/media/...` URL, or null if it resolves
+ * outside `dir` or is not a plain path. With a key, an image is found by its
+ * public name only; its file name leads to a path where nothing is.
  */
 export function mediaFilePath(
   src: unknown,
   dir: string = mediaDir(),
 ): string | null {
+  const full = containedPath(src, dir);
+  if (!nameKey() || full === null || full === dir) return full;
+  const folder = path.dirname(full);
+  const name = path.basename(full);
+  const file = namesIn(folder).find((entry) => publicName(entry) === name);
+  return path.join(folder, file ?? publicName(name));
+}
+
+/**
+ * `src` as a path under `dir`, or null: `#`, `?` and `%` in a file name must be
+ * encoded. SITE_AVATAR_URL and the route's `[...path]` both arrive from outside, so
+ * the containment check is a real boundary.
+ */
+function containedPath(src: unknown, dir: string): string | null {
   if (!isLocalSrc(src)) return null;
   if (!/^\/media(?:\/[^?#]*)?$/.test(src)) return null;
   let rel: string;

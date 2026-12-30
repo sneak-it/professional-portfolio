@@ -16,7 +16,7 @@ import {
 } from '../lib/content.ts';
 import { isSafeHref } from '../lib/href.ts';
 import { loadableCover } from '../lib/image.ts';
-import { mediaDir, mediaFilePath } from '../lib/image-src.ts';
+import { mediaDir, mediaFilePath, publicSrc } from '../lib/image-src.ts';
 import { mdxPlugins, mdxProblem } from '../lib/mdx-plugins.ts';
 import { navLinks } from '../lib/nav.ts';
 import { PORTFOLIO_SECTIONS } from '../lib/portfolio.ts';
@@ -131,7 +131,7 @@ function checkText(file: string, key: string, value: unknown) {
 
 /** An image the page would leave out or draw broken. */
 async function checkImage(file: string, label: string, src: string) {
-  const full = mediaFilePath(src);
+  const full = mediaFilePath(publicSrc(src));
   if (full === null) {
     error(
       file,
@@ -153,7 +153,7 @@ const PAGES = new Set<string>([
 
 function leadsSomewhere(pathname: string): boolean {
   const at = pathname.replace(/(.)\/$/, '$1');
-  const media = mediaFilePath(at);
+  const media = mediaFilePath(publicSrc(at));
   if (media !== null) return fs.existsSync(media);
   if (PAGES.has(at)) return true;
   return (

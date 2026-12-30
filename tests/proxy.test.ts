@@ -16,6 +16,7 @@ const { config, proxy } = await import('../proxy.ts');
 
 const media = fs.mkdtempSync(path.join(os.tmpdir(), 'proxy-'));
 process.env.MEDIA_DIR = media;
+delete process.env.MEDIA_NAME_KEY;
 after(() => {
   fs.rmSync(media, { recursive: true, force: true });
 });

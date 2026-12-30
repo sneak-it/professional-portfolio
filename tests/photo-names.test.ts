@@ -28,6 +28,7 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), 'names-'));
 after(() => {
   fs.rmSync(root, { recursive: true, force: true });
 });
+delete process.env.MEDIA_NAME_KEY;
 process.env.CONTENT_DIR = path.join(root, 'content');
 process.env.MEDIA_DIR = path.join(root, 'media');
 // The photo route stores its copies under the working directory.

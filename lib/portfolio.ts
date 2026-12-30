@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { loadableCover, photoDimensions } from './image.ts';
-import { mediaDir, mediaFilePath } from './image-src.ts';
+import { mediaDir, mediaFilePath, publicName, publicSrc } from './image-src.ts';
 import {
   contentDir,
   isDraft,
@@ -148,7 +148,7 @@ function sectionDir(section: SectionSlug): string {
 /** Checked as links in page bodies are; an unsafe one gets no button. */
 function buttonHref(value: unknown): string | undefined {
   const href = text(value, '');
-  return href && isSafeHref(href) ? href : undefined;
+  return href && isSafeHref(href) ? publicSrc(href) : undefined;
 }
 
 function projectSummary(section: SectionSlug, file: MdxFile): ProjectSummary {
@@ -197,9 +197,9 @@ function listGalleryImageFiles(slug: string): string[] {
     .sort(byName);
 }
 
-/** Encoded, since a file name may hold `#`, `?` or `%`. */
+/** Encoded, since a name may hold `#`, `?` or `%`. */
 function photoSrc(slug: string, file: string): string {
-  return `/media/portfolio/photography/${slug}/${encodeURIComponent(file)}`;
+  return `/media/portfolio/photography/${slug}/${encodeURIComponent(publicName(file))}`;
 }
 
 /**
@@ -220,7 +220,7 @@ export function galleryPhotosChanged(slug: string): Date | undefined {
  * first image in the gallery folder, else empty (CoverImage's gradient fallback).
  */
 function galleryCoverSrc(slug: string, coverImage: unknown): string {
-  const own = text(coverImage, '');
+  const own = publicSrc(text(coverImage, ''));
   const file = mediaFilePath(own);
   if (file !== null && fs.existsSync(file)) return own;
   const first = listGalleryImageFiles(slug)[0];
@@ -257,7 +257,7 @@ async function scanImages(
       try {
         const { width, height } = await photoDimensions(imagePath);
         return {
-          id: file,
+          id: publicName(file),
           src: photoSrc(slug, file),
           // Filled in by the caller when frontmatter has nothing: a filename is
           // worse than useless read aloud.

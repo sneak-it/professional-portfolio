@@ -17,12 +17,15 @@ A modern, highly polished personal portfolio/blog. This is aimed at self-hosters
 
 1. Copy `docker-compose.yml` and `.env.example` from this repository, then
    `cp .env.example .env` and edit the values you care about.
-2. `mkdir -p ./content ./media`
-3. **Recommended:** Connect your reverse proxy as described in [DOCKER.md](DOCKER.md#reverse-proxy).
-4. `docker compose up -d`
+2. **Highly recommended:** Hide the file names of your images, which can hold the date or
+   place a photo was taken. Run `openssl rand -hex 32` and paste the result after
+   `MEDIA_NAME_KEY=` in `.env`. See [PHOTOGRAPHY.md](PHOTOGRAPHY.md#hiding-file-names).
+3. `mkdir -p ./content ./media`
+4. **Recommended:** Connect your reverse proxy as described in [DOCKER.md](DOCKER.md#reverse-proxy).
+5. `docker compose up -d`
 
 Compose mounts those two paths read-only, so blog posts, projects, and photographs added
-there are served immediately with no rebuild. Make them yourself as in step 2: Docker
+there are served immediately with no rebuild. Make them yourself as in step 3: Docker
 creates a missing bind source root-owned, and you would then need `sudo` to add anything.
 Starting with an empty host tree is fine: the site renders with no content and no avatar
 until you add your own. To start from the bundled samples instead, see
@@ -57,6 +60,7 @@ optional, a missing or misplaced `.env` is not an error: the container logs
 | `SITE_JOB_TITLE` | Job title in the structured data. | unset |
 | `SITE_PROFILE_URLS` | Extra profile URLs that are also you, comma-separated; tells search engines these profiles and the site are one person. GitHub and LinkedIn are included automatically. | unset |
 | `SITE_PHOTO_LICENSE_URL` | License link on gallery photos, shown in Google Images: a page that states your terms, such as `/portfolio/photography` with a section note (see `CONTENT.md`), or a full URL. | unset |
+| `MEDIA_NAME_KEY` | **Highly recommended.** Long random text that hides the file names of your images; see [PHOTOGRAPHY.md](PHOTOGRAPHY.md#hiding-file-names). Empty leaves them public. | unset |
 | `CONTENT_DIR` | Content tree to serve when running from source, absolute or relative to the working directory. Leave unset under Docker and mount over `/app/content` instead. | `./content` |
 | `MEDIA_DIR` | Media tree to serve when running from source, the same way. Replaces `./media` wholesale, so copy in any shipped image your content still uses. Leave unset under Docker and mount under `/app/media` instead. | `./media` |
 | `BLOG_POSTS_PER_PAGE` | Posts per page on `/blog`. | `3` |

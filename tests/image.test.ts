@@ -9,6 +9,7 @@ import { isLocalSrc, mediaDir, mediaFilePath } from '../lib/image-src.ts';
 
 // Passing undefined reads the variable, which a developer may have set.
 delete process.env.MEDIA_DIR;
+delete process.env.MEDIA_NAME_KEY;
 
 void test('isLocalSrc accepts only same-origin paths', () => {
   for (const src of [
