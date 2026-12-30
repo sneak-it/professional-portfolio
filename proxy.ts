@@ -45,7 +45,7 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // `brand` and `media`: image responses, no nonce to inject. Prefetch requests
-  // stay matched, so no HTML goes out without the CSP.
-  matcher: ['/((?!api|brand|media|_next/static|favicon.ico).*)'],
+  // Skips only folders that never answer with a page, not even a 404, so no HTML
+  // goes out without the CSP. `media` sends its own.
+  matcher: ['/((?!_next/static/|media/).*)'],
 };

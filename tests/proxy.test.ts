@@ -86,13 +86,26 @@ void test('an address outside media/ is left for Next to refuse', async () => {
   assert.equal(await passes('/no-such-page'), true);
 });
 
-void test('the proxy runs on pages and optimized images, not on other files', () => {
+void test('the proxy runs on every address that can show a page', () => {
   const runs = (url: string) =>
     unstable_doesMiddlewareMatch({ config, nextConfig, url });
-  for (const url of ['/', '/blog/x', '/no-such-page', image('/media/a.jpg')]) {
+  for (const url of [
+    '/',
+    '/blog/x',
+    '/no-such-page',
+    image('/media/a.jpg'),
+    // A 404 page, though each looks like the address of a file.
+    '/media',
+    '/media-kit',
+    '/brand/none',
+    '/api/none',
+    '/favicon.ico/x',
+    '/_next/static',
+  ]) {
     assert.equal(runs(url), true, url);
   }
-  for (const url of ['/_next/static/a.js', '/media/a.jpg', '/api/health']) {
+  // Neither folder answers with a page, even for a file it does not have.
+  for (const url of ['/_next/static/a.js', '/media/a.jpg']) {
     assert.equal(runs(url), false, url);
   }
 });
