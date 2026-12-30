@@ -7,6 +7,9 @@ import sharp from 'sharp';
 import { coverFit, coverSizes, imageDimensions } from '../lib/image.ts';
 import { isLocalSrc, mediaDir, mediaFilePath } from '../lib/image-src.ts';
 
+// Passing undefined reads the variable, which a developer may have set.
+delete process.env.MEDIA_DIR;
+
 void test('isLocalSrc accepts only same-origin paths', () => {
   for (const src of [
     '/a.png',
@@ -85,8 +88,11 @@ void test('a replaced image is measured again, whatever sharp remembers', async 
   }
 });
 
-void test('imageDimensions reports the served size: turned, long edge capped', async () => {
+void test('imageDimensions reports the served size: turned, long edge capped', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'image-test-'));
+  t.after(() => {
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
   const write = async (
     name: string,
     width: number,
@@ -115,8 +121,12 @@ void test('imageDimensions reports the served size: turned, long edge capped', a
   });
 });
 
-void test('coverSizes widens each slot by how far the photo overflows its box', async () => {
+void test('coverSizes widens each slot by how far the photo overflows its box', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cover-test-'));
+  t.after(() => {
+    delete process.env.MEDIA_DIR;
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
   process.env.MEDIA_DIR = dir;
   const write = (name: string, width: number, height: number) =>
     sharp({ create: { width, height, channels: 3, background: '#c33' } })
@@ -136,11 +146,14 @@ void test('coverSizes widens each slot by how far the photo overflows its box', 
   // Unmeasurable sources keep the box width.
   assert.equal(await coverSizes('/media/missing.jpg', sizes, 1), sizes);
   assert.equal(await coverSizes(null, sizes, 1), sizes);
-  delete process.env.MEDIA_DIR;
 });
 
-void test('coverFit fills ordinary covers and fits the rest', async () => {
+void test('coverFit fills ordinary covers and fits the rest', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fit-test-'));
+  t.after(() => {
+    delete process.env.MEDIA_DIR;
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
   process.env.MEDIA_DIR = dir;
   const write = (name: string, width: number, height: number, alpha = 1) =>
     sharp({
@@ -219,5 +232,4 @@ void test('coverFit fills ordinary covers and fits the rest', async () => {
   assert.equal(await coverFit('/media/missing.png', 4 / 3), null);
   assert.equal(await coverFit(null, 4 / 3), null);
   assert.equal(await coverFit('https://example.com/a.png', 4 / 3), null);
-  delete process.env.MEDIA_DIR;
 });

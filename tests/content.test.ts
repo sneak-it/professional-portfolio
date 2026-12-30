@@ -17,6 +17,9 @@ import {
 import { NAME_RULE } from '../lib/slug.ts';
 import { replaceKeepingTime } from './replace-file.ts';
 
+// Passing undefined reads the variable, which a developer may have set.
+delete process.env.CONTENT_DIR;
+
 void test('list passes arrays through and rejects everything else', () => {
   assert.deepEqual(list([1, 2]), [1, 2]);
   assert.deepEqual(list('nope'), []);

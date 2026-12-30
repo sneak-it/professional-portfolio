@@ -2,11 +2,16 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import test, { after } from 'node:test';
+import test, { after, beforeEach } from 'node:test';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'portfolio-'));
 after(() => {
   fs.rmSync(root, { recursive: true, force: true });
+});
+// Each test starts with no content, whatever ran before it.
+beforeEach(() => {
+  fs.rmSync(root, { recursive: true, force: true });
+  fs.mkdirSync(root);
 });
 process.env.CONTENT_DIR = root;
 process.env.MEDIA_DIR = path.join(root, 'media');

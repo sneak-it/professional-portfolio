@@ -67,8 +67,11 @@ function fetchPhoto(src: string) {
   return GET(new Request(url), { params: Promise.resolve({ path: parts }) });
 }
 
+// Read by every test and changed by none.
+await gallery('all', NAMES);
+for (const [i, name] of NAMES.entries()) await gallery(`c${i}`, [name]);
+
 void test('a gallery photo loads and downloads whatever its name', async () => {
-  await gallery('all', NAMES);
   const images = (await getPhotographyGallery('all'))?.images ?? [];
   assert.deepEqual(images.map((i) => i.id).sort(), [...NAMES].sort());
 
@@ -84,7 +87,6 @@ void test('a gallery photo loads and downloads whatever its name', async () => {
 });
 
 void test('a default cover loads whatever its name', async () => {
-  for (const [i, name] of NAMES.entries()) await gallery(`c${i}`, [name]);
   const covers = getPhotographyGalleries().filter((g) => g.slug !== 'all');
   assert.equal(covers.length, NAMES.length);
   for (const { coverImage } of covers) {
@@ -114,9 +116,8 @@ void test('an address written by hand is measured in either spelling', async () 
 
 void test('an encoded address cannot leave media/', async () => {
   // A real photo, since the route refuses anything else wherever it is.
-  await gallery('one', ['a.jpg']);
   fs.copyFileSync(
-    path.join(root, 'media', SECTION, 'one/a.jpg'),
+    path.join(root, 'media', SECTION, 'all/plain.jpg'),
     path.join(root, 'secret.jpg'),
   );
   for (const src of [
