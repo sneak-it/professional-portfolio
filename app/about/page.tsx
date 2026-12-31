@@ -33,7 +33,7 @@ export default async function AboutPage() {
 
   return (
     <>
-      <JsonLd data={profilePageJsonLd()} />
+      <JsonLd data={await profilePageJsonLd()} />
       <AboutClient
         name={siteConfig.name}
         heading={heading}

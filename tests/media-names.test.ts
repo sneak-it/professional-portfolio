@@ -478,15 +478,26 @@ void test('a summary, a contents list and the feed hide the name too', async () 
   );
 });
 
-void test('the placeholder avatar is not published as a portrait', (t) => {
-  assert.match(String(personJsonLd().image), /[0-9a-f]{20}\.jpg$/);
+void test('the placeholder avatar is not published as a portrait', async (t) => {
+  assert.match(String((await personJsonLd()).image), /[0-9a-f]{20}\.jpg$/);
   t.mock.method(console, 'warn', () => undefined);
   const portrait = path.join(root, 'media/images/PRIVATE-me.jpg');
   fs.renameSync(portrait, `${portrait}.away`);
   t.after(() => {
     fs.renameSync(`${portrait}.away`, portrait);
   });
-  assert.equal(personJsonLd().image, undefined);
+  assert.equal((await personJsonLd()).image, undefined);
+});
+
+void test('a damaged avatar is left out of the structured data, as on the page', async (t) => {
+  const avatar = path.join(root, 'media/images/PRIVATE-me.jpg');
+  const original = fs.readFileSync(avatar);
+  t.after(() => {
+    fs.writeFileSync(avatar, original);
+  });
+  t.mock.method(console, 'error', () => undefined);
+  fs.writeFileSync(avatar, 'not a photo');
+  assert.equal((await personJsonLd()).image, undefined);
 });
 
 const runCheck = () =>

@@ -3,6 +3,7 @@ import { getAbout } from './about';
 import { OG_IMAGE } from './metadata';
 import type { BlogPost } from './mdx';
 import type { GalleryItem, ProjectItem } from './portfolio';
+import { localImageDimensions } from './image';
 import { publicSrc } from './image-src';
 import { AVATAR_FALLBACK, absoluteUrl, avatarSrc, siteConfig } from './site';
 
@@ -22,7 +23,7 @@ export function authorRef(): Record<string, unknown> {
 }
 
 /** The full Person. Empty fields are left out, so no placeholder publishes. */
-export function personJsonLd(): Record<string, unknown> {
+export async function personJsonLd(): Promise<Record<string, unknown>> {
   const avatar = avatarSrc();
   const knowsAbout = [
     ...new Set(getAbout('').skills.flatMap((group) => group.items)),
@@ -31,7 +32,8 @@ export function personJsonLd(): Record<string, unknown> {
     ...authorRef(),
     description: siteConfig.description,
     ...(avatar &&
-      avatar !== publicSrc(AVATAR_FALLBACK) && { image: absoluteUrl(avatar) }),
+      avatar !== publicSrc(AVATAR_FALLBACK) &&
+      (await localImageDimensions(avatar)) && { image: absoluteUrl(avatar) }),
     ...(siteConfig.jobTitle && { jobTitle: siteConfig.jobTitle }),
     ...(siteConfig.profileUrls.length > 0 && {
       sameAs: siteConfig.profileUrls,
@@ -41,7 +43,7 @@ export function personJsonLd(): Record<string, unknown> {
 }
 
 /** Every page: the site and its owner. */
-export function siteJsonLd(): Record<string, unknown> {
+export async function siteJsonLd(): Promise<Record<string, unknown>> {
   return {
     '@context': 'https://schema.org',
     '@graph': [
@@ -54,7 +56,7 @@ export function siteJsonLd(): Record<string, unknown> {
         inLanguage: siteConfig.locale,
         publisher: { '@id': PERSON_ID },
       },
-      personJsonLd(),
+      await personJsonLd(),
     ],
   };
 }
@@ -63,12 +65,12 @@ export function siteJsonLd(): Record<string, unknown> {
  * `/about`. The full Person, since Google's docs don't say it joins an `@id`
  * across separate script blocks.
  */
-export function profilePageJsonLd(): Record<string, unknown> {
+export async function profilePageJsonLd(): Promise<Record<string, unknown>> {
   return {
     '@context': 'https://schema.org',
     '@type': 'ProfilePage',
     url: absoluteUrl('/about'),
-    mainEntity: personJsonLd(),
+    mainEntity: await personJsonLd(),
   };
 }
 
