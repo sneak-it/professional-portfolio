@@ -164,8 +164,15 @@ Components available in the body: `<Callout type="note|tip|warn" title="…">`,
 `<script>`, `<iframe>`, `<input>` and friends are stripped, as are `style` attributes,
 images must be same-origin, links are limited to http/https/mailto. Show images
 with `![alt](/media/…)`, `<Figure>`, or `<img src>`: once you
-[hide file names](PHOTOGRAPHY.md#hiding-file-names), the address of an image in any other
-tag or attribute, such as `<source>` or `srcSet`, is left out of the page.
+[hide file names](PHOTOGRAPHY.md#hiding-file-names), any other attribute that can hold an
+address, such as `srcSet`, `poster` or `data-…`, is left out of the page.
+
+With file names hidden, a link to an SVG view such as `map.svg#zoom.detail` works as
+written. If the view ID ends in an image extension (`.jpg`, `.jpeg`, `.png`, `.webp`,
+`.gif` or `.svg`), write the last dot as `%2E`, as in `[Icon](/media/map.svg#icon%2Epng)`.
+Otherwise the site drops the fragment because it could be part of a private file name.
+Use `%23` for a literal `#` in the file name. `npm run check:content` reports dropped SVG
+fragments when the key is set.
 
 Wrap two or more `<Figure>`s in `<FigureRow>` to show them side by side, in one row of
 equal columns. Add `cols="2"`, `cols="3"`, or `cols="4"` to wrap them into rows of that

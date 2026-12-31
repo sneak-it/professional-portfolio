@@ -42,6 +42,7 @@ export function mediaDir(raw = process.env.MEDIA_DIR): string {
 
 /** `MEDIA_NAME_KEY`; blank leaves file names public. */
 const nameKey = () => process.env.MEDIA_NAME_KEY?.trim();
+export const hidesNames = () => Boolean(nameKey());
 
 /** Extensions that a public name keeps. */
 const LOCAL_IMAGE_RE = /\.(jpe?g|png|webp|gif|svg)$/i;
@@ -78,15 +79,19 @@ export function ownUrl(typed: string, page: string): URL | null {
   return url?.host === host ? url : null;
 }
 
-/** With a key, whether `value` holds the address of an image of this site. */
+/** Whether text holds an address that would show the file name of an image. */
 export function showsFileName(value: string): boolean {
-  if (!nameKey()) return false;
-  const own = value.replace(/(?:https?:)?\/\/[^\s,"'()]+/gi, (address) =>
-    ownUrl(address, '/') ? address : '',
+  if (!hidesNames()) return false;
+  // Only a leading // introduces a host. A path can have repeated slashes.
+  const own = value.replace(
+    /(?<=^|[\s,"'(:=])(?:https?:)?\/\/[^\s,"'()]+/gi,
+    (address) => (ownUrl(address, '/') ? address : ''),
   );
+  const plain = decoded(own);
+  if (!plain.includes('media')) return false;
   // Without its first slash, only what goes on like an address: not "media/press".
   return /[/\\]media[/\\]+[^\s/\\"']|(?:^|[^\w-])media[/\\](?:.*\.\w|\S+[/\\]\S)/s.test(
-    decoded(own),
+    plain,
   );
 }
 
@@ -100,7 +105,9 @@ export function publicSrc(typed: string, page = '/'): string {
     path.posix.resolve(decoded(url?.pathname ?? '/')),
   );
   if (!url || !`${dir}/`.startsWith('/media/')) {
-    return showsFileName(typed) ? '' : typed;
+    // A relative address can miss media/, as `media/a` does on a post.
+    const missed = hidesNames() && `${dir}/`.includes('/media/');
+    return missed || showsFileName(typed) ? '' : typed;
   }
   const address = `${dir}/${publicName(base)}`;
   // With a dot, the rest of a file name typed with a bare `#`, or a part of an SVG.

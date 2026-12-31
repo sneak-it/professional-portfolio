@@ -38,7 +38,7 @@ and no longer opens under its own name.
 - **You keep using the file names.** Posts, covers, `alt`, and the order of a gallery go by
   the file on disk: write `![](/media/images/blog/boat.jpg)`, and the page shows the hidden
   name.
-- **Use images and links only.** The address of an image anywhere else in a tag, such as in
+- **Use images and links only.** Any other attribute that can hold an address, such as
   `srcSet`, `poster`, or `data-…`, is left out of the page. `npm run check:content` lists these.
 - **Your text is published as you write it**, so keep file names out of captions, alt text,
   and posts.
@@ -242,9 +242,9 @@ rather than merely documented:
 - **Nothing in `public/`.** That directory *is* served verbatim by Next, so a photo there
   would bypass stripping entirely. Any file there but `.gitkeep` fails the test.
 - **No committed image carries EXIF, XMP or IPTC,** and no committed SVG carries what the
-  site would cut, or a photo that has metadata. `media/portfolio/` is gitignored, but anything
-  else under `media/` can still be committed, a blog cover for instance. Stripping on the
-  way out does not help if the original is also downloadable from the repository.
+  site would cut. A photo inside an SVG is not checked. `media/portfolio/` is gitignored, but
+  anything else under `media/` can still be committed, a blog cover for instance. Stripping on
+  the way out does not help if the original is also downloadable from the repository.
 
 If the second one fails, strip that file and `git add` it again: the test reads the staged copy.
 

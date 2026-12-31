@@ -1,4 +1,9 @@
-import { publicSrc, publicText, showsFileName } from './image-src.ts';
+import {
+  hidesNames,
+  publicSrc,
+  publicText,
+  showsFileName,
+} from './image-src.ts';
 
 /** Where each element or component of a body keeps its address. */
 export const LINK_IN = new Map([
@@ -16,6 +21,9 @@ export const IMAGE_IN = new Map([
 
 // What copies attributes it does not know into the page.
 const COPIES = /^(?:[a-z]|MdxRaw|Figure$)/;
+// Attributes that can hold an address. Hiding names drops them, whatever they hold.
+const ADDRESS =
+  /^(?:data-|(?:src|srcset|imagesrcset|poster|href|xlink:?href|background|data|cite|ping|itemid)$)/i;
 
 /** An element or component of a body, as its page builds it. */
 export interface BodyNode {
@@ -40,7 +48,10 @@ export function publicValue(
   if (name === LINK_IN.get(tag) || name === IMAGE_IN.get(tag)) {
     return publicSrc(value, page) || undefined;
   }
-  return COPIES.test(tag) && showsFileName(value) ? undefined : value;
+  if (!COPIES.test(tag)) return value;
+  return hidesNames() && (ADDRESS.test(name) || showsFileName(value))
+    ? undefined
+    : value;
 }
 
 /** Rehype plugin: publishes the addresses typed in the body of the page at `page`. */

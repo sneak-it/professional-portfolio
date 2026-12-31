@@ -142,7 +142,7 @@ function checkText(file: string, key: string, value: unknown) {
 }
 
 const HIDDEN =
-  'would show the file name of an image, so the page leaves it out';
+  'could show the file name of an image, so the page leaves it out';
 
 const UNUSABLE = 'is damaged, unreadable, too large, or not an image';
 
@@ -203,6 +203,11 @@ function checkLink(
   const url = ownUrl(href, page);
   if (url === null) {
     if (!publicSrc(href, page)) error(file, `${at} ${HIDDEN}`);
+    if (href.startsWith('//media/')) {
+      notes.push(
+        `${file}: ${at} leads to a site named "media"; a file here starts with /media/`,
+      );
+    }
     return;
   }
   const { pathname, hash } = url;
@@ -215,6 +220,17 @@ function checkLink(
       ? ''
       : ' (another site needs https://)';
     error(file, `${at} leads to no page or file here${hint}`);
+  } else if (
+    hash &&
+    /\.svg$/i.test(pathname) &&
+    !publicSrc(href, page).includes('#')
+  ) {
+    error(
+      file,
+      `${at} loses its fragment because it looks like a file name. In an SVG view ID write the last dot as %2E. In a file name write # as %23`,
+    );
+  } else if (!publicSrc(href, page)) {
+    error(file, `${at} ${HIDDEN}`);
   }
 }
 

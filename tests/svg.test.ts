@@ -38,6 +38,9 @@ const CUT: Record<string, string> = {
   'a title and a description': svg(
     '<title>«a»</title><g><desc>«<b xmlns="urn:x">c</b>»</desc></g>',
   ),
+  'selector names outside styles': svg(
+    '<title>«status:empty»</title>«<!-- :has( -->»<metadata>«private»</metadata>',
+  ),
   'a script, which never runs': svg(
     '<script>«<![CDATA[ if (a</b/) "</script>" ]]>»</script>',
   ),
@@ -174,6 +177,12 @@ void test('a file it cannot follow throws, so that the caller keeps all of it', 
     `<!DOCTYPE svg [<?note it's?>]>${svg('')}`,
     // Would draw something else once the title is emptied.
     svg('<style>title:empty+rect{fill:red}</style><title>a</title>'),
+    svg(
+      '<style>title&#58;em<![CDATA[pty]]>+rect{fill:red}</style><title>a</title>',
+    ),
+    svg(
+      '<style><![CDATA[title:empty+rect{fill:red}]]></style><title>a</title>',
+    ),
     svg('<style>svg:HAS(desc b) rect{fill:red}</style><desc><b/></desc>'),
   ]) {
     assert.throws(() => clean(source), source);

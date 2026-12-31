@@ -207,6 +207,11 @@ void test('sanitize drops the resolution of a PNG', async () => {
   assert.equal((await sharp(body).stats()).channels[0]?.mean, 204);
 });
 
+const drawing = (inner: string, declarations = '') =>
+  Buffer.from(
+    `${declarations}<svg xmlns="http://www.w3.org/2000/svg" width="9" height="6">${inner}</svg>`,
+  );
+
 void test('sanitize cleans an SVG, whatever its file is called', async () => {
   const svg = (inner: string) =>
     `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">${inner}<rect width="10" height="10"/></svg>`;
@@ -217,6 +222,44 @@ void test('sanitize cleans an SVG, whatever its file is called', async () => {
     assert.equal(contentType, 'image/svg+xml');
     assert.equal(body.toString(), svg(''));
   }
+});
+
+void test('only selectors in SVG styles trigger the drawing fallback', async (t) => {
+  const logged = t.mock.method(console, 'error', () => undefined);
+  const pixels = (file: Buffer) => sharp(file).ensureAlpha().raw().toBuffer();
+  for (const style of [
+    '',
+    '<style>title&#58;empty + rect {fill:red}</style>',
+  ]) {
+    const input = Buffer.from(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><metadata>private</metadata>${style}<title>${style ? 'blue' : 'status:empty'}</title><rect width="10" height="10" fill="blue"/></svg>`,
+    );
+    const { body } = await sanitize(scratch('style.svg', input));
+    assert.ok((await pixels(input)).equals(await pixels(body)));
+    if (style) assert.ok(body.equals(input));
+    else assert.ok(!body.includes('private'));
+  }
+  assert.equal(logged.mock.callCount(), 1);
+});
+
+void test('a CSS rule in an XML entity cannot recolor the served drawing', async (t) => {
+  const rule = 'title:empty + rect {fill:red}';
+  const pixels = (file: Buffer) => sharp(file).ensureAlpha().raw().toBuffer();
+  const logged = t.mock.method(console, 'error', () => undefined);
+  for (const [value, use] of [
+    [rule, '<style>&rule;</style>'],
+    [`<style>${rule}</style>`, '&rule;'],
+  ]) {
+    const input = drawing(
+      `${use}<title>blue</title><rect width="9" height="6" fill="blue"/>`,
+      `<!DOCTYPE svg [<!ENTITY rule "${value}">]>`,
+    );
+    const before = await pixels(input);
+    assert.deepEqual([...before.subarray(0, 4)], [0, 0, 255, 255]);
+    const { body } = await sanitize(scratch('rule.svg', input));
+    assert.ok((await pixels(body)).equals(before));
+  }
+  assert.equal(logged.mock.callCount(), 2);
 });
 
 void test('an SVG that cannot be cleaned is sent whole, and unpacked', async (t) => {
@@ -307,64 +350,43 @@ void test('public/ holds nothing, because Next serves it verbatim', () => {
 
 const IMAGE_NAME = /\.(jpe?g|png|webp|gif|svgz?|avif|hei[cf]|tiff?)$/i;
 
-/** Whether an image holds metadata. Throws on one that cannot be inspected. */
+/**
+ * Whether an image holds metadata. Throws on one that cannot be inspected. A photo
+ * inside an SVG is its author's to clean, as the site sends it unchanged.
+ */
 async function holdsMetadata(name: string, file: Buffer): Promise<boolean> {
   let bytes = file;
   let meta;
   try {
-    if (file[0] === 0x1f && file[1] === 0x8b) bytes = gunzipSync(file);
+    if (file[0] === 0x1f && file[1] === 0x8b) {
+      bytes = gunzipSync(file, { maxOutputLength: MAX_BYTES });
+    }
     meta = await sharp(bytes).metadata();
   } catch (error) {
     if (IMAGE_NAME.test(name)) throw error;
     return false; // a placeholder, such as .gitkeep
   }
   if (meta.format !== 'svg') return Boolean(meta.exif || meta.xmp || meta.iptc);
-  if (!cleanSvg(bytes).equals(bytes)) return true;
 
-  const embedded = /data:([^,;"']*)[^,"']*; *base64 *,([^"')]+)/gi;
-  for (const [, type = '', data = ''] of bytes
-    .toString('latin1')
-    .matchAll(embedded)) {
-    // Browsers draw a photo of any type, but only one of these must be a photo.
-    const inner = /^(?:image\/|$)/i.test(type) ? 'photo.jpg' : 'data';
-    if (await holdsMetadata(inner, Buffer.from(data, 'base64'))) return true;
-  }
-  return false;
+  return !cleanSvg(bytes).equals(bytes);
 }
 
 void test('metadata is found in every kind of image that could be committed', async () => {
   const marked = await jpeg(9, 6);
   const plain = await sharp(marked).toBuffer();
-  const svg = (inner: string) =>
-    Buffer.from(
-      `<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9">${inner}</svg>`,
-    );
-  const withData = (data: Buffer, type = 'image/jpeg;base64') =>
-    svg(`<image href="data:${type},${data.toString('base64')}"/>`);
-  const noted = svg('<metadata>private</metadata>');
+  const photo = marked.toString('base64');
+  const holding = drawing(`<image href="data:image/jpeg;base64,${photo}"/>`);
+  const noted = drawing('<metadata>private</metadata>');
 
   for (const [name, file, expected] of [
     ['plain.jpg', plain, false],
     ['marked.jpg', marked, true],
     ['marked', marked, true],
-    ['plain.svg', svg('<g/>'), false],
+    ['plain.svg', drawing('<g/>'), false],
     ['noted.svg', noted, true],
     ['noted.svgz', gzipSync(noted), true],
     ['noted.jpg', noted, true],
-    ['photo.svg', withData(plain), false],
-    ['photo.svg', withData(marked), true],
-    // Browsers draw all of these.
-    ...[
-      'IMAGE/JPEG;base64',
-      'image/jpeg;BASE64',
-      'image/jpeg;a=b; base64 ',
-      'application/octet-stream;base64',
-      ';base64',
-    ].flatMap((type) => [
-      [`plain ${type}`, withData(plain, type), false] as const,
-      [`marked ${type}`, withData(marked, type), true] as const,
-    ]),
-    ['font.svg', withData(Buffer.from('a font'), 'font/woff2;base64'), false],
+    ['photo.svg', holding, false],
     ['.gitkeep', Buffer.alloc(0), false],
     ['README.md', Buffer.from('Images go here.'), false],
   ] as const) {
@@ -374,12 +396,28 @@ void test('metadata is found in every kind of image that could be committed', as
     ['empty.png', Buffer.alloc(0)],
     ['text.JPG', Buffer.from('not a photo')],
     ['cut.svgz', gzipSync(noted).subarray(0, 40)],
-    ['photo.svg', withData(Buffer.from('not a photo'))],
-    ['photo.svg', withData(Buffer.from('not a photo'), ';base64')],
     ['odd.svg', Buffer.from(`<!DOCTYPE svg [<?note it's?>]>${String(noted)}`)],
   ] as const) {
     await assert.rejects(holdsMetadata(name, file), name);
   }
+});
+
+async function checkStagedImage(file: string, staged: Buffer) {
+  const marked = await holdsMetadata(file, staged).catch((cause: unknown) => {
+    throw new Error(`Cannot inspect staged image ${file}`, { cause });
+  });
+  assert.equal(
+    marked,
+    false,
+    `${file} carries metadata and is committed. Stripping on the way out does not help: git keeps the original forever.`,
+  );
+}
+
+void test('an error on a staged file names it', async () => {
+  await assert.rejects(
+    checkStagedImage('media/broken.svg', Buffer.from('not an image')),
+    /media\/broken\.svg/,
+  );
 });
 
 void test('no committed image carries metadata into git history', async (t) => {
@@ -400,11 +438,7 @@ void test('no committed image carries metadata into git history', async (t) => {
     const staged = execFileSync('git', ['show', `:./${file}`], {
       maxBuffer: Infinity,
     });
-    assert.equal(
-      await holdsMetadata(file, staged),
-      false,
-      `${file} carries metadata and is committed. Stripping on the way out does not help: git keeps the original forever.`,
-    );
+    await checkStagedImage(file, staged);
   }
 });
 

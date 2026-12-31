@@ -158,7 +158,7 @@ const CACHE_DIR = path.join(
 );
 
 // Bump when rebuild() output changes, so stored copies and ETags turn over.
-const PIPELINE = 7;
+const PIPELINE = 9;
 
 /**
  * Names the ETag and stored copy. Hashed to keep the file's times private.

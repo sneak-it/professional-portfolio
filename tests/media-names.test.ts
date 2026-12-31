@@ -162,6 +162,7 @@ void test('an address is published by where it leads, not by its spelling', (t) 
     '/media/a.PRIVATE',
     // Leads nowhere, yet shows the name.
     'media/images/PRIVATE.jpg',
+    'media/PRIVATE',
   ]) {
     assert.doesNotMatch(publicSrc(typed, '/blog/post'), /PRIVATE/, typed);
   }
@@ -488,23 +489,141 @@ void test('the placeholder avatar is not published as a portrait', (t) => {
   assert.equal(personJsonLd().image, undefined);
 });
 
-const checkContent = () =>
+const runCheck = () =>
   spawnSync(process.execPath, [path.join(repo, 'scripts/check-content.ts')], {
     encoding: 'utf8',
-  }).stderr;
+  });
+const checkContent = () => runCheck().stderr;
 
-void test('check:content takes file names, however they are written', () => {
+void test('descriptions starting with media/press survive on home and About', async (t) => {
+  const source = `![media/press highlights](${cover} "media/press caption")
+
+<p title="media/press contacts">Contact</p>`;
+  const pages = [
+    ['/', 'content/home.mdx', 'headline: H'],
+    ['/about', 'content/about.mdx', 'heading: H'],
+    ['/blog/prose', 'content/blog/prose.mdx', "title: T\ndate: '2024-01-01'"],
+  ] as const;
+  for (const [page, file, fields] of pages) {
+    const full = path.join(root, file);
+    const original = fs.existsSync(full) ? fs.readFileSync(full) : null;
+    t.after(() => {
+      if (original) write(file, original);
+      else fs.rmSync(full);
+    });
+    write(file, `---\n${fields}\n---\n${source}`);
+    const out = await show(source, page);
+    assert.match(out, /alt="media\/press highlights"/, page);
+    assert.match(out, /title="media\/press caption"/, page);
+    assert.match(out, /title="media\/press contacts"/, page);
+    assert.doesNotMatch(out, /PRIVATE/, page);
+  }
+  assert.equal(checkContent(), '');
+});
+
+void test('with a key, an address outside an image or link is left out, whatever it holds', async (t) => {
+  const attributes = (value: string) => `<video poster="${value}" />
+
+<source srcSet="${value}" />
+
+<blockquote cite="${value}" title="social media/press cards" lang="fr">a</blockquote>
+
+<a href="/about" ping="${value}">b</a>
+
+<div data-photo="${value}" itemID="${value}" />
+
+<svg><image xlink:href="${value}" /></svg>`;
+  const names = [
+    'poster',
+    'srcSet',
+    'cite',
+    'ping',
+    'data-photo',
+    'itemID',
+    'xlink:href',
+  ];
+  const values = [
+    'media/PRIVATE',
+    'see media/PRIVATE',
+    '//media/images/PRIVATE-photo.png',
+    'https://other.example/a.png',
+  ];
+  const home = 'content/home.mdx';
+  const blog = 'content/blog/attrs.mdx';
+  const original = fs.readFileSync(path.join(root, home));
+  t.after(() => {
+    process.env.MEDIA_NAME_KEY = 'test key';
+    write(home, original);
+    fs.rmSync(path.join(root, blog), { force: true });
+  });
+  const body = values.map(attributes).join('\n\n');
+  write(home, `---\nheadline: H\n---\n${body}`);
+  write(blog, `---\ntitle: T\ndate: '2024-01-01'\n---\n${body}`);
+  const errors = checkContent();
+  for (const [file, page] of [
+    [home, '/'],
+    [blog, '/blog/attrs'],
+  ] as const) {
+    const out = await show(body, page);
+    for (const name of names) {
+      assert.ok(!out.includes(` ${name}=`), `${page} ${name}: ${out}`);
+      for (const value of values) {
+        const found = `${path.join(root, file)}: body ${name} "${value}"`;
+        assert.ok(errors.includes(found), `${found}\n${errors}`);
+      }
+    }
+    assert.ok(out.includes('title="social media/press cards" lang="fr"'), out);
+  }
+  process.env.MEDIA_NAME_KEY = '';
+  const open = await show(body, '/blog/attrs-without-key');
+  for (const name of names) {
+    for (const value of values) {
+      assert.ok(open.includes(` ${name}="${value}"`), `${name} ${value}`);
+    }
+  }
+});
+
+void test('check:content takes file names, however they are written', (t) => {
   const good = 'content/portfolio/open-source/good.mdx';
+  t.after(() => {
+    fs.rmSync(path.join(root, good));
+  });
   write(
     good,
     `---\ntitle: T\ndescription: D\ncoverImage: '../..${cover}'\nlink: 'https://site.example${cover}#a'\n---
 [a](../..${cover}) ![b](../..${cover}) ![c](https://site.example${cover})
 
-[d](https://site.example/about) <p data-x="https://other.example/media/x.png">e</p>
+[d](https://site.example/about) <p title="https://other.example/media/x.png">e</p>
 `,
   );
   assert.equal(checkContent(), '');
-  fs.rmSync(path.join(root, good));
+});
+
+void test('an SVG view ending like an image name needs an explicit dot with a key', async (t) => {
+  const file = 'content/blog/view.mdx';
+  const svg = '/media/images/PRIVATE-views.svg';
+  write(
+    svg,
+    '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><view id="icon.png" viewBox="0 0 5 5"/></svg>',
+  );
+  t.after(() => {
+    process.env.MEDIA_NAME_KEY = 'test key';
+    fs.rmSync(path.join(root, file));
+    fs.rmSync(path.join(root, svg));
+  });
+  const source = `[view](${svg}#icon.png) [explicit](${svg}#icon%2Epng) [other](${svg}#zoom.detail)`;
+  write(file, `---\ntitle: T\ndate: '2024-01-01'\n---\n${source}`);
+  const out = await show(source);
+  assert.ok(out.includes(`href="${publicSrc(svg)}#icon%2Epng"`), out);
+  assert.doesNotMatch(out, /PRIVATE|#icon\.png/);
+  const errors = checkContent().match(/body link .*/g);
+  assert.equal(errors?.length, 1);
+  assert.match(errors?.[0] ?? '', /#icon\.png.*%2E/);
+  process.env.MEDIA_NAME_KEY = '';
+  assert.equal(checkContent(), '');
+  assert.ok(
+    (await show(source, '/blog/no-key')).includes(`href="${svg}#icon.png"`),
+  );
 });
 
 void test('check:content knows a heading by the id on its page, with or without a key', async (t) => {
@@ -541,8 +660,11 @@ void test('check:content knows a heading by the id on its page, with or without 
   }
 });
 
-void test('check:content reports what the page leaves out to hide a name', () => {
+void test('check:content reports what the page leaves out to hide a name', (t) => {
   const bad = 'content/blog/bad.mdx';
+  t.after(() => {
+    fs.rmSync(path.join(root, bad));
+  });
   write(
     bad,
     `---\ntitle: T\ndate: '2024-01-01'\nimage: '${TRIP}/none.jpg'\n---
@@ -556,10 +678,10 @@ void test('check:content reports what the page leaves out to hide a name', () =>
 
 <div data-x='{"src":"${cover}"}'>d</div>
 
-[e](mailto:a@b.c?body=${cover})
+[e](mailto:a@b.c?body=${cover}) [f](/about?image=${cover})
 `,
   );
-  const why = 'would show the file name of an image, so the page leaves it out';
+  const why = 'could show the file name of an image, so the page leaves it out';
   assert.deepEqual(
     checkContent()
       .split('\n')
@@ -568,6 +690,7 @@ void test('check:content reports what the page leaves out to hide a name', () =>
       .sort(),
     [
       `body data-x "{"src":"${cover}"}" ${why}`,
+      `body link "/about?image=${cover}" ${why}`,
       'body link "https://site.example/media/none.jpg" leads to no page or file here',
       'body link "https://site.example/none" leads to no page or file here',
       `body link "mailto:a@b.c?body=${cover}" ${why}`,
@@ -577,5 +700,21 @@ void test('check:content reports what the page leaves out to hide a name', () =>
       `image "${TRIP}/none.jpg" has no file under media/`,
     ],
   );
-  fs.rmSync(path.join(root, bad));
+});
+
+void test('check:content notes a link that starts with //media/, without failing', (t) => {
+  const file = 'content/blog/slashes.mdx';
+  t.after(() => {
+    fs.rmSync(path.join(root, file));
+  });
+  write(
+    file,
+    `---\ntitle: T\ndate: '2024-01-01'\n---\n[a](//media/images/a.jpg) [b](//other.example/media/a.jpg)\n`,
+  );
+  const { status, stdout, stderr } = runCheck();
+  assert.equal(stderr, '');
+  assert.equal(status, 0);
+  assert.deepEqual(stdout.match(/body link .*/g), [
+    'body link "//media/images/a.jpg" leads to a site named "media"; a file here starts with /media/',
+  ]);
 });

@@ -1,3 +1,5 @@
+import { decodeXML } from 'entities/decode';
+
 /**
  * Cuts from an SVG what cannot draw: comments, metadata, scripts and what drawing
  * programs keep for themselves. Every other byte stays, names and paths included.
@@ -9,32 +11,26 @@ const PARTS =
   /[^<]+|<!--[^]*?-->|<!\[CDATA\[[^]*?\]\]>|<\?[^]*?\?>|<!DOCTYPE(?:"[^"]*"|'[^']*'|[^"'<>[])*(?:\[(?:"[^"]*"|'[^']*'|<!--(?:[^-]|-(?!->))*-->|<(?!!--)|[^"'\]<])*\][ \t\r\n]*)?>|<(?<close>\/?)(?<tag>[^ \t\r\n/<>!?]+)(?<attributes>(?:"[^"]*"|'[^']*'|[^"'<>])*)>/gy;
 const ATTRIBUTE =
   /[ \t\r\n]+([^ \t\r\n=]+)[ \t\r\n]*=[ \t\r\n]*("[^"]*"|'[^']*')/g;
+const ENTITY = /<!ENTITY\s+([^\s%]+)\s+("[^"]*"|'[^']*')\s*>/g;
+const CUSTOM = /&(?!(?:amp|apos|gt|lt|quot);|#)[^;\s&]+;/;
 
 // Namespaces of drawing programs, and of the metadata they write.
 const EDITORS =
   /inkscape|sodipodi|adobe|sketch|figma|serif|krita|visio|corel|boxy|vectornator|taptrix|evaxdesign|rdf-syntax|creativecommons|purl\.org/i;
 
 /** The prefixes that stand for an editor wherever the file declares them. */
-function editorPrefixes(source: string): Set<string> {
+function editorPrefixes(
+  source: string,
+  entities: Map<string, string>,
+): Set<string> {
   // CSS can style by an editor's attribute: `[inkscape|label=…]`.
   if (/\[\s*[\w*-]+\|[\w-]/.test(source)) return new Set();
-  // Illustrator declares its namespaces through entities.
-  const entities = new Map(
-    [
-      ...source.matchAll(
-        /<!ENTITY[ \t\r\n]+([^ \t\r\n]+)[ \t\r\n]+["']([^"']*)/g,
-      ),
-    ].map(([, name, value]) => [name, value]),
-  );
   const editors = new Set<string>();
   const others = new Set<string>();
   for (const [, prefix = '', address = ''] of source.matchAll(
     /xmlns:([^ \t\r\n=]+)[ \t\r\n]*=[ \t\r\n]*["']([^"']*)/g,
   )) {
-    const full = address.replace(
-      /&(.+?);/g,
-      (_, name: string) => entities.get(name) ?? '',
-    );
+    const full = address.replace(/&(.+?);/g, (ref) => entities.get(ref) ?? '');
     (EDITORS.test(full) ? editors : others).add(prefix);
   }
   for (const prefix of others) editors.delete(prefix);
@@ -50,10 +46,8 @@ const split = (name: string) => {
 export function cleanSvg(file: Buffer): Buffer {
   // One character for each byte, so that the text can be in any encoding.
   const source = file.toString('latin1');
-  if (/:(?:empty|has\()/i.test(source)) {
-    throw new Error('its styles can depend on what would be cut');
-  }
-  const editors = editorPrefixes(source);
+  const entities = new Map<string, string>();
+  let editors: Set<string>;
 
   const cutAttributes = (attributes: string) =>
     attributes.replace(ATTRIBUTE, (all, name: string, value: string) =>
@@ -69,12 +63,36 @@ export function cleanSvg(file: Buffer): Buffer {
   // How deep the element being emptied is, and the HTML label; 0 outside one.
   let emptied = 0;
   let label = 0;
+  let css: string | undefined;
   let end = 0;
   for (const { 0: part, index, groups = {} } of source.matchAll(PARTS)) {
     end = index + part.length;
     const { close, tag, attributes = '' } = groups;
     if (tag === undefined) {
       if (emptied) continue;
+      if (part.startsWith('<!DOCTYPE')) {
+        // Read literal declarations once. Never load an external entity or
+        // expand nested references. Illustrator uses these for namespaces.
+        for (const [, name = '', quoted = ''] of part.matchAll(ENTITY)) {
+          const value = quoted.slice(1, -1);
+          entities.set(`&${name};`, value);
+          // An entity can hold a whole element.
+          const literal = decodeXML(value);
+          if (/<(?:[\w.-]+:)?style[\s>]/.test(literal)) {
+            throw new Error('an XML entity contains a style sheet');
+          }
+        }
+      }
+      if (css !== undefined) {
+        // XML joins text and literal CDATA before CSS sees the selector.
+        if (part.startsWith('<![CDATA[')) css += part.slice(9, -3);
+        else if (!part.startsWith('<')) {
+          if (CUSTOM.test(part)) {
+            throw new Error('its styles use a custom XML entity');
+          }
+          css += decodeXML(part);
+        }
+      }
       const cut = /^<(?:!--|\?(?!xml[ \t\r\n-]))/.test(part);
       if (!cut) kept.push(part);
       // Text may not hold `]]>`, which the text on both sides could form.
@@ -83,18 +101,27 @@ export function cleanSvg(file: Buffer): Buffer {
     }
     if (close) {
       if (open.pop() !== tag) throw new Error(`</${tag}> does not match`);
+      if (css !== undefined && split(tag).local === 'style') {
+        if (/:(?:empty\b|has\()/i.test(css)) {
+          throw new Error('its styles can depend on what would be cut');
+        }
+        css = undefined;
+      }
       if (open.length < emptied) emptied = 0;
       if (open.length < label) label = 0;
       if (!emptied) kept.push(part);
       continue;
     }
+    editors ??= editorPrefixes(source, entities);
     if (!emptied) {
       kept.push(label ? part : `<${tag}${cutAttributes(attributes)}>`);
     }
     if (attributes.endsWith('/')) continue;
     open.push(tag);
-    if (emptied || label) continue;
+    if (emptied) continue;
     const { local, prefix } = split(tag);
+    if (local === 'style') css = '';
+    if (label) continue;
     if (local === 'foreignObject') label = open.length;
     // Emptied, not removed: CSS can count elements.
     else if (

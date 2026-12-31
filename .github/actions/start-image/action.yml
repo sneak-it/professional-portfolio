@@ -50,7 +50,9 @@ runs:
         echo -n "${drawing/<rect/<!-- $private --><rect}" > ".$folder/$private.svg"
         printf '%s\n' --- 'title: Smoke test' "date: '2026-01-01'" "image: $folder/$private.png" --- \
           "![a]($folder/$private.png)" '' "![b]($folder/$private.svg)" '' "[c]($folder/$private.png)" \
+          '' "<div data-photo=\"/media//images/blog/$private.png\" />" \
           > content/blog/smoke-test.mdx
+        printf '%s\n' '' "[photo]($folder/$private.png)" '' "<video poster=\"media/$private\" />" >> content/home.mdx
 
         start ''
 
@@ -84,11 +86,13 @@ runs:
         for type in text/html text/x-component; do
           rsc=()
           if [ "$type" = text/x-component ]; then rsc=(-H 'RSC: 1'); fi
-          body=$(curl -fsSL -m 30 "${rsc[@]}" -w '\n%{content_type}' "$site/blog/smoke-test")
-          sent=${body##*$'\n'}
-          expect 'Page' "$type" "${sent%%;*}"
-          expect 'Hidden name' "$photo" "$(grep -oF -m1 "$photo" <<< "$body" | head -n1)"
-          expect 'Real name' '' "$(grep -oP ".{0,60}$private" <<< "$body" || true)"
+          for path in / /blog/smoke-test; do
+            body=$(curl -fsSL -m 30 "${rsc[@]}" -w '\n%{content_type}' "$site$path")
+            sent=${body##*$'\n'}
+            expect "$path" "$type" "${sent%%;*}"
+            expect 'Hidden name' "$photo" "$(grep -oF -m1 "$photo" <<< "$body" | head -n1)"
+            expect 'Real name' '' "$(grep -oP ".{0,60}$private" <<< "$body" || true)"
+          done
         done
 
         expect 'Image by its hidden name' '200 image/png' "$(answer "$folder/$photo")"
