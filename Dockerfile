@@ -27,6 +27,9 @@ COPY . .
 
 RUN npm run build && rm -f .next/standalone/.env .next/standalone/.env.production
 
+# Next ships the whole project when it cannot trace a path.
+RUN test -f .next/standalone/server.js && test ! -e .next/standalone/tests
+
 # Stage 3: Non-root production image (distroless)
 
 FROM gcr.io/distroless/nodejs26-debian13:latest AS production

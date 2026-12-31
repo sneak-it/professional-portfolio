@@ -5,7 +5,7 @@ import { createHash, randomFillSync } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { gzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { imageConfigDefault } from 'next/dist/shared/lib/image-config.js';
 import sharp from 'sharp';
 import { photoDimensions } from '../lib/image.ts';
@@ -17,6 +17,7 @@ import {
   sanitize,
   sanitizeCached,
 } from '../lib/media.ts';
+import { cleanSvg } from '../lib/svg.ts';
 import { replaceKeepingTime } from './replace-file.ts';
 
 /** The EXIF guarantee, asserted rather than documented. */
@@ -304,6 +305,67 @@ void test('public/ holds nothing, because Next serves it verbatim', () => {
   );
 });
 
+const IMAGE_NAME = /\.(jpe?g|png|webp|gif|svgz?|avif|hei[cf]|tiff?)$/i;
+
+/** Whether an image holds metadata. Throws on one that cannot be inspected. */
+async function holdsMetadata(name: string, file: Buffer): Promise<boolean> {
+  let bytes = file;
+  let meta;
+  try {
+    if (file[0] === 0x1f && file[1] === 0x8b) bytes = gunzipSync(file);
+    meta = await sharp(bytes).metadata();
+  } catch (error) {
+    if (IMAGE_NAME.test(name)) throw error;
+    return false; // a placeholder, such as .gitkeep
+  }
+  if (meta.format !== 'svg') return Boolean(meta.exif || meta.xmp || meta.iptc);
+  if (!cleanSvg(bytes).equals(bytes)) return true;
+
+  const photos = /data:image\/[^,]*;base64,([^"')]+)/g;
+  for (const [, photo = ''] of bytes.toString('latin1').matchAll(photos)) {
+    if (await holdsMetadata('photo.jpg', Buffer.from(photo, 'base64'))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void test('metadata is found in every kind of image that could be committed', async () => {
+  const marked = await jpeg(9, 6);
+  const plain = await sharp(marked).toBuffer();
+  const svg = (inner: string) =>
+    Buffer.from(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9">${inner}</svg>`,
+    );
+  const withPhoto = (photo: Buffer) =>
+    svg(`<image href="data:image/jpeg;base64,${photo.toString('base64')}"/>`);
+  const noted = svg('<metadata>private</metadata>');
+
+  for (const [name, file, expected] of [
+    ['plain.jpg', plain, false],
+    ['marked.jpg', marked, true],
+    ['marked', marked, true],
+    ['plain.svg', svg('<g/>'), false],
+    ['noted.svg', noted, true],
+    ['noted.svgz', gzipSync(noted), true],
+    ['noted.jpg', noted, true],
+    ['photo.svg', withPhoto(plain), false],
+    ['photo.svg', withPhoto(marked), true],
+    ['.gitkeep', Buffer.alloc(0), false],
+    ['README.md', Buffer.from('Images go here.'), false],
+  ] as const) {
+    assert.equal(await holdsMetadata(name, file), expected, name);
+  }
+  for (const [name, file] of [
+    ['empty.png', Buffer.alloc(0)],
+    ['text.JPG', Buffer.from('not a photo')],
+    ['cut.svgz', gzipSync(noted).subarray(0, 40)],
+    ['odd.svg', Buffer.from(`<!DOCTYPE svg [<?note it's?>]>${String(noted)}`)],
+  ] as const) {
+    await assert.rejects(holdsMetadata(name, file), name);
+  }
+});
+
 void test('no committed image carries metadata into git history', async (t) => {
   let tracked: string[];
   try {
@@ -322,13 +384,8 @@ void test('no committed image carries metadata into git history', async (t) => {
     const staged = execFileSync('git', ['show', `:./${file}`], {
       maxBuffer: Infinity,
     });
-    if (staged.length === 0) continue;
-    const meta = await sharp(staged)
-      .metadata()
-      .catch(() => null);
-    if (meta === null) continue; // not an image
     assert.equal(
-      Boolean(meta.exif || meta.xmp || meta.iptc),
+      await holdsMetadata(file, staged),
       false,
       `${file} carries metadata and is committed. Stripping on the way out does not help: git keeps the original forever.`,
     );

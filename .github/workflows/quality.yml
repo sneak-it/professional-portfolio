@@ -53,3 +53,7 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      # Next ships the whole project when it cannot trace a path, and no test notices.
+      - name: Check that the build ships only the site
+        run: test -f .next/standalone/server.js && test ! -e .next/standalone/tests
