@@ -115,6 +115,22 @@ void test('links that lead nowhere are named, wherever they are written', () => 
   );
 });
 
+void test('a photography note is checked on the pages of the galleries too', () => {
+  const note = `'[a](/none) [b](../media/my%20pic.svg) [c](/media/my%20pic.svg) ![d](../media/my%20pic.svg)'`;
+  const deeper = `, on the page of a gallery: start it with "/"`;
+  assert.deepEqual(
+    check('note', {
+      portfolio: `---\nsections:\n  photography:\n    note: ${note}\n  open-source:\n    note: ${note}\n---\n`,
+    }).sort(),
+    [
+      'portfolio.mdx: sections.open-source.note link "/none" leads to no page or file here',
+      `portfolio.mdx: sections.photography.note image "../media/my%20pic.svg" is not a site-relative media path (in a file name, write # as %23, ? as %3F, % as %25)${deeper}`,
+      `portfolio.mdx: sections.photography.note link "../media/my%20pic.svg" leads to no page or file here (another site needs https://)${deeper}`,
+      'portfolio.mdx: sections.photography.note link "/none" leads to no page or file here',
+    ],
+  );
+});
+
 void test('images and charts a body cannot show are named', () => {
   assert.deepEqual(
     check('bodies', {

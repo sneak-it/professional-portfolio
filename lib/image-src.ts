@@ -81,12 +81,13 @@ export function ownUrl(typed: string, page: string): URL | null {
 /** With a key, whether `value` holds the address of an image of this site. */
 export function showsFileName(value: string): boolean {
   if (!nameKey()) return false;
-  const own = value.replace(
-    /\/\/([^\s/,"'()]+)[^\s,"'()]*/g,
-    (address, host: string) =>
-      host.toLowerCase() === siteHost() ? address : '',
+  const own = value.replace(/(?:https?:)?\/\/[^\s,"'()]+/gi, (address) =>
+    ownUrl(address, '/') ? address : '',
   );
-  return /(?:^|[^\w-])media[/\\].*\.\w/s.test(decoded(own));
+  // Without its first slash, only what goes on like an address: not "media/press".
+  return /[/\\]media[/\\]+[^\s/\\"']|(?:^|[^\w-])media[/\\](?:.*\.\w|\S+[/\\]\S)/s.test(
+    decoded(own),
+  );
 }
 
 /**
@@ -102,17 +103,21 @@ export function publicSrc(typed: string, page = '/'): string {
     return showsFileName(typed) ? '' : typed;
   }
   const address = `${dir}/${publicName(base)}`;
+  // With a dot, the rest of a file name typed with a bare `#`, or a part of an SVG.
+  const ending = /\.svg$/i.test(base) ? LOCAL_IMAGE_RE : /\.[a-z]/i;
   return (
     address.split('/').map(encodeURIComponent).join('/') +
-    // The rest of a file name typed with a bare `#`.
-    (/\.[a-z]/i.test(url.hash) ? '' : url.hash)
+    (nameKey() && ending.test(url.hash) ? '' : url.hash)
   );
 }
 
 /** Text of a body. A bare address is a link that shows the address, so it is published. */
 export function publicText(text: string): string {
-  const address = /^https?:\S+$/i.test(text) && showsFileName(text);
-  return address ? publicSrc(text) || text : text;
+  if (!nameKey() || !/^(?:https?:|www\.)\S+$/i.test(text)) return text;
+  // As Markdown links it.
+  const typed = text.replace(/^www/i, 'http://$&');
+  const shown = publicSrc(typed);
+  return shown === typed ? text : shown;
 }
 
 interface Folder {

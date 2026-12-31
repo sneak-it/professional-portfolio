@@ -141,6 +141,18 @@ for (const [what, source] of Object.entries(KEPT)) {
   });
 }
 
+void test('a cut between brackets does not leave `]]>`, which breaks the file', async () => {
+  for (const [typed, kept] of [
+    [']]<!-- a -->>', ']]<!---->>'],
+    [']<!-- a -->]<?b?>>', ']<!---->]<!---->>'],
+  ] as const) {
+    const source = svg(`<text y="70">${typed}</text>`);
+    const out = clean(source);
+    assert.equal(out, source.replace(typed, kept));
+    assert.ok((await pixels(source)).equals(await pixels(out)));
+  }
+});
+
 void test('letters stay as they are in any encoding', () => {
   const encoding = '<?xml version="1.0" encoding="iso-8859-1"?>';
   for (const inner of ['é', 'à la <tspan>carte</tspan>', '日本 📷']) {
@@ -160,6 +172,9 @@ void test('a file it cannot follow throws, so that the caller keeps all of it', 
     '<svg><!-- a</svg>',
     // Valid, but rare enough to leave to the fallback.
     `<!DOCTYPE svg [<?note it's?>]>${svg('')}`,
+    // Would draw something else once the title is emptied.
+    svg('<style>title:empty+rect{fill:red}</style><title>a</title>'),
+    svg('<style>svg:HAS(desc b) rect{fill:red}</style><desc><b/></desc>'),
   ]) {
     assert.throws(() => clean(source), source);
   }

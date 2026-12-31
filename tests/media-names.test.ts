@@ -29,6 +29,7 @@ const { CachedMDX } = await import('../components/MDXComponents.tsx');
 const { isMissing, publicName, publicSrc } =
   await import('../lib/image-src.ts');
 const { personJsonLd } = await import('../lib/jsonld.ts');
+const { readBody } = await import('../lib/markdown.ts');
 const { getPostBySlug } = await import('../lib/mdx.ts');
 const { getPhotographyGalleries, getPhotographyGallery, getProjectItem } =
   await import('../lib/portfolio.ts');
@@ -127,7 +128,7 @@ void test('an image opens by its public name only, wherever it is', async () => 
   assert.equal(publicSrc('/media'), '/media');
 });
 
-void test('an address is published by where it leads, not by its spelling', () => {
+void test('an address is published by where it leads, not by its spelling', (t) => {
   const address = publicSrc(cover);
   for (const [typed, page] of [
     ['../media/images/blog/PRIVATE-cover.png', '/blog/post'],
@@ -141,11 +142,22 @@ void test('an address is published by where it leads, not by its spelling', () =
     assert.equal(publicSrc(typed, page), address, typed);
   }
   assert.equal(publicSrc(`${cover}#view`), `${address}#view`);
+  // The part of a drawing to show, whose id can hold a dot.
+  const part = `${publicSrc(drawing)}#zoom.detail`;
+  assert.equal(publicSrc(`${drawing}#zoom.detail`), part);
+  process.env.MEDIA_NAME_KEY = '';
+  t.after(() => {
+    process.env.MEDIA_NAME_KEY = 'test key';
+  });
+  assert.equal(publicSrc(`${drawing}#zoom.detail`), `${drawing}#zoom.detail`);
+  process.env.MEDIA_NAME_KEY = 'test key';
 
   // A bare `#`, `?` or `%` in a file name ends the address, or breaks it.
   for (const typed of [
     '/media/St. PRIVATE #1 PRIVATE.jpg',
     '/media/St. PRIVATE? PRIVATE.jpg',
+    '/media/St. PRIVATE.svg #1 PRIVATE.b',
+    '/media/PRIVATE.svg#1 PRIVATE.svg',
     '/media/PRIVATE 100%.jpg',
     '/media/a.PRIVATE',
     // Leads nowhere, yet shows the name.
@@ -280,6 +292,22 @@ void test('no way of writing an image shows its file name', async () => {
     [`<div data-x="src:${cover}">a</div>`, '<div>a'],
     [`<div data-x="${encodeURIComponent(cover)}">a</div>`, '<div>a'],
     [`<div data-x="https://a.example/b,${cover}">a</div>`, '<div>a'],
+    [`<div data-x="https://site.example:443${cover}">a</div>`, '<div>a'],
+    [`<div data-x="http://site.example:80${cover}">a</div>`, '<div>a'],
+    [`<div data-x="//me@site.example${cover}">a</div>`, '<div>a'],
+    // A file name without an ending.
+    [`<div data-x="${TRIP}/PRIVATE">a</div>`, '<div>a'],
+    [
+      `<div data-x="${encodeURIComponent(`${TRIP}/PRIVATE`)}">a</div>`,
+      '<div>a',
+    ],
+    [`<div data-x="site.example${TRIP}/PRIVATE">a</div>`, '<div>a'],
+    [`<div data-x="https://site.example${TRIP}/PRIVATE">a</div>`, '<div>a'],
+    [`<div data-x="media/images/PRIVATE 2x">a</div>`, '<div>a'],
+    [
+      `<img src="${drawing}" srcSet="${TRIP}/PRIVATE 2x" />`,
+      publicSrc(drawing),
+    ],
     [`<p data-x="/media/images/PRIVATE drawing.svg">a</p>`, '<p>a'],
     [`<a href="/about" data-x="${full}">a</a>`, 'href="/about"'],
     [`![a](${cover} "${cover}")`, encodeURIComponent(address)],
@@ -291,6 +319,37 @@ void test('no way of writing an image shows its file name', async () => {
     const out = await show(source);
     assert.doesNotMatch(out, /PRIVATE/, source);
     assert.ok(out.includes(shown), `${source}: ${out}`);
+  }
+});
+
+void test('an address typed as text hides the name on the page and in its summary', async (t) => {
+  process.env.SITE_URL = 'https://www.site.example';
+  t.after(() => {
+    process.env.SITE_URL = 'https://site.example';
+  });
+  const bare = `${TRIP}/PRIVATE`;
+  for (const [typed, shown] of [
+    [`www.site.example${cover}`, publicSrc(cover)],
+    [`https://www.site.example:443${cover}`, publicSrc(cover)],
+    [`http://www.site.example:80${cover}`, publicSrc(cover)],
+    [`https://www.site.example${bare}`, publicSrc(bare)],
+    [`[**https://www.site.example${cover}**](${cover})`, publicSrc(cover)],
+    // Leads nowhere, so it is no link, and its text would show the name.
+    [`https://www.site.example/_next/image?url=${cover}`, ''],
+  ] as const) {
+    const out = await show(typed);
+    assert.doesNotMatch(out, /PRIVATE/, typed);
+    assert.ok(out.includes(shown && `>${shown}<`), out);
+    assert.equal(readBody(typed).excerpt, shown, typed);
+  }
+  for (const typed of [
+    'www.other.example/media/logo.png',
+    'https://www.site.example/about',
+    '`https://www.site.example/media/a.png`',
+  ]) {
+    const text = typed.replaceAll('`', '');
+    assert.ok((await show(typed)).includes(`>${text}<`), typed);
+    assert.equal(readBody(typed).excerpt, text);
   }
 });
 
@@ -323,23 +382,21 @@ void test('one text on two pages leads to the right place from each', async () =
 });
 
 void test('a project button hides the name too', () => {
-  const link = (href: string) => {
-    write(
-      'content/portfolio/open-source/button.mdx',
-      `---\ntitle: T\nlink: '${href}'\ngithub: '${href}'\n---\n`,
-    );
-    const item = getProjectItem('open-source', 'button');
-    fs.rmSync(path.join(root, 'content/portfolio/open-source/button.mdx'));
-    assert.equal(item?.github, item?.link);
-    return item?.link;
-  };
-  assert.equal(link(`https://site.example${cover}#a`), `${publicSrc(cover)}#a`);
-  assert.equal(link(`../..${cover}`), publicSrc(cover));
-  assert.equal(link(cover.slice(1)), undefined);
-  assert.equal(
-    link('https://github.com/a/media/b'),
-    'https://github.com/a/media/b',
-  );
+  for (const [i, [typed, shown]] of [
+    [`https://site.example${cover}#a`, `${publicSrc(cover)}#a`],
+    [`../..${cover}`, publicSrc(cover)],
+    [cover.slice(1), undefined],
+    ['https://github.com/a/media/b', 'https://github.com/a/media/b'],
+  ].entries()) {
+    // A file each: one rewritten within a clock tick would be read from memory.
+    const file = `content/portfolio/open-source/button-${i}.mdx`;
+    write(file, `---\ntitle: T\nlink: '${typed}'\ngithub: '${typed}'\n---\n`);
+    const item = getProjectItem('open-source', `button-${i}`);
+    fs.rmSync(path.join(root, file));
+    assert.ok(item);
+    assert.equal(item.link, shown);
+    assert.equal(item.github, shown);
+  }
 });
 
 void test('a gallery keeps its cover, order and alt text under public names', async () => {
@@ -450,6 +507,40 @@ void test('check:content takes file names, however they are written', () => {
   fs.rmSync(path.join(root, good));
 });
 
+void test('check:content knows a heading by the id on its page, with or without a key', async (t) => {
+  const file = 'content/blog/heading.mdx';
+  t.after(() => {
+    process.env.MEDIA_NAME_KEY = 'test key';
+    fs.rmSync(path.join(root, file));
+  });
+  const heading = `## https://site.example${cover}`;
+  const ids: string[] = [];
+  for (const [key, page] of [
+    ['test key', '/blog/heading'],
+    ['', '/blog/heading-without-key'],
+  ] as const) {
+    process.env.MEDIA_NAME_KEY = key;
+    ids.push(/<h2 id="([^"]*)"/.exec(await show(heading, page))?.[1] ?? '');
+  }
+  const [hidden, typed] = ids;
+  assert.notEqual(hidden, typed);
+  for (const [key, right, wrong] of [
+    ['test key', hidden, typed],
+    ['', typed, hidden],
+  ] as const) {
+    process.env.MEDIA_NAME_KEY = key;
+    write(
+      file,
+      `---\ntitle: T\ndate: '2024-01-01'\n---\n${heading}\n\n[a](#${right}) [b](#${wrong})\n`,
+    );
+    assert.deepEqual(
+      checkContent().match(/body link .*/g),
+      [`body link "#${wrong}" matches no heading in this text`],
+      key,
+    );
+  }
+});
+
 void test('check:content reports what the page leaves out to hide a name', () => {
   const bad = 'content/blog/bad.mdx';
   write(
@@ -461,7 +552,11 @@ void test('check:content reports what the page leaves out to hide a name', () =>
 
 <video poster="..${cover}" />
 
+<video poster="https://site.example:443${cover}" />
+
 <div data-x='{"src":"${cover}"}'>d</div>
+
+[e](mailto:a@b.c?body=${cover})
 `,
   );
   const why = 'would show the file name of an image, so the page leaves it out';
@@ -475,7 +570,9 @@ void test('check:content reports what the page leaves out to hide a name', () =>
       `body data-x "{"src":"${cover}"}" ${why}`,
       'body link "https://site.example/media/none.jpg" leads to no page or file here',
       'body link "https://site.example/none" leads to no page or file here',
+      `body link "mailto:a@b.c?body=${cover}" ${why}`,
       `body poster "..${cover}" ${why}`,
+      `body poster "https://site.example:443${cover}" ${why}`,
       `body srcSet "${cover} 2x" ${why}`,
       `image "${TRIP}/none.jpg" has no file under media/`,
     ],

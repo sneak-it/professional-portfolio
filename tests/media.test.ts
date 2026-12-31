@@ -321,11 +321,13 @@ async function holdsMetadata(name: string, file: Buffer): Promise<boolean> {
   if (meta.format !== 'svg') return Boolean(meta.exif || meta.xmp || meta.iptc);
   if (!cleanSvg(bytes).equals(bytes)) return true;
 
-  const photos = /data:image\/[^,]*;base64,([^"')]+)/g;
-  for (const [, photo = ''] of bytes.toString('latin1').matchAll(photos)) {
-    if (await holdsMetadata('photo.jpg', Buffer.from(photo, 'base64'))) {
-      return true;
-    }
+  const embedded = /data:([^,;"']*)[^,"']*; *base64 *,([^"')]+)/gi;
+  for (const [, type = '', data = ''] of bytes
+    .toString('latin1')
+    .matchAll(embedded)) {
+    // Browsers draw a photo of any type, but only one of these must be a photo.
+    const inner = /^(?:image\/|$)/i.test(type) ? 'photo.jpg' : 'data';
+    if (await holdsMetadata(inner, Buffer.from(data, 'base64'))) return true;
   }
   return false;
 }
@@ -337,8 +339,8 @@ void test('metadata is found in every kind of image that could be committed', as
     Buffer.from(
       `<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9">${inner}</svg>`,
     );
-  const withPhoto = (photo: Buffer) =>
-    svg(`<image href="data:image/jpeg;base64,${photo.toString('base64')}"/>`);
+  const withData = (data: Buffer, type = 'image/jpeg;base64') =>
+    svg(`<image href="data:${type},${data.toString('base64')}"/>`);
   const noted = svg('<metadata>private</metadata>');
 
   for (const [name, file, expected] of [
@@ -349,8 +351,20 @@ void test('metadata is found in every kind of image that could be committed', as
     ['noted.svg', noted, true],
     ['noted.svgz', gzipSync(noted), true],
     ['noted.jpg', noted, true],
-    ['photo.svg', withPhoto(plain), false],
-    ['photo.svg', withPhoto(marked), true],
+    ['photo.svg', withData(plain), false],
+    ['photo.svg', withData(marked), true],
+    // Browsers draw all of these.
+    ...[
+      'IMAGE/JPEG;base64',
+      'image/jpeg;BASE64',
+      'image/jpeg;a=b; base64 ',
+      'application/octet-stream;base64',
+      ';base64',
+    ].flatMap((type) => [
+      [`plain ${type}`, withData(plain, type), false] as const,
+      [`marked ${type}`, withData(marked, type), true] as const,
+    ]),
+    ['font.svg', withData(Buffer.from('a font'), 'font/woff2;base64'), false],
     ['.gitkeep', Buffer.alloc(0), false],
     ['README.md', Buffer.from('Images go here.'), false],
   ] as const) {
@@ -360,6 +374,8 @@ void test('metadata is found in every kind of image that could be committed', as
     ['empty.png', Buffer.alloc(0)],
     ['text.JPG', Buffer.from('not a photo')],
     ['cut.svgz', gzipSync(noted).subarray(0, 40)],
+    ['photo.svg', withData(Buffer.from('not a photo'))],
+    ['photo.svg', withData(Buffer.from('not a photo'), ';base64')],
     ['odd.svg', Buffer.from(`<!DOCTYPE svg [<?note it's?>]>${String(noted)}`)],
   ] as const) {
     await assert.rejects(holdsMetadata(name, file), name);

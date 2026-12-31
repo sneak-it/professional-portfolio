@@ -45,11 +45,10 @@ export function publicValue(
 
 /** Rehype plugin: publishes the addresses typed in the body of the page at `page`. */
 export function rehypePublicMedia(page: string) {
-  const visit = (node: BodyNode) => {
+  const visit = (node: BodyNode, inLink: boolean) => {
     const tag = tagOf(node);
     const { properties = {}, children = [] } = node;
-    const [text] = children;
-    if (LINK_IN.has(tag) && text?.value) text.value = publicText(text.value);
+    if (inLink && node.value) node.value = publicText(node.value);
     for (const [name, value] of Object.entries(properties)) {
       properties[name] = publicValue(tag, name, value, page);
     }
@@ -60,7 +59,11 @@ export function rehypePublicMedia(page: string) {
         ? []
         : [{ ...attribute, value: shown }];
     });
-    children.forEach(visit);
+    // Code shows what was typed, here and in the summary.
+    const linked = tag !== 'code' && (inLink || LINK_IN.has(tag));
+    for (const child of children) visit(child, linked);
   };
-  return visit;
+  return (tree: BodyNode) => {
+    visit(tree, false);
+  };
 }

@@ -19,11 +19,16 @@ import { loadableCover, photoDimensions } from '../lib/image.ts';
 import { hasFile, mediaDir, ownUrl, publicSrc } from '../lib/image-src.ts';
 import { mdxPlugins, mdxProblem } from '../lib/mdx-plugins.ts';
 import { navLinks } from '../lib/nav.ts';
-import { PORTFOLIO_SECTIONS, listGalleryImageFiles } from '../lib/portfolio.ts';
+import {
+  PORTFOLIO_SECTIONS,
+  getSection,
+  listGalleryImageFiles,
+} from '../lib/portfolio.ts';
 import {
   IMAGE_IN,
   LINK_IN,
   publicValue,
+  rehypePublicMedia,
   tagOf,
   type BodyNode,
 } from '../lib/public-media.ts';
@@ -136,6 +141,9 @@ function checkText(file: string, key: string, value: unknown) {
   error(file, `${key} must be text, not ${got}`);
 }
 
+const HIDDEN =
+  'would show the file name of an image, so the page leaves it out';
+
 const UNUSABLE = 'is damaged, unreadable, too large, or not an image';
 
 /** An image the page would leave out or draw broken. */
@@ -193,7 +201,10 @@ function checkLink(
     return;
   }
   const url = ownUrl(href, page);
-  if (url === null) return;
+  if (url === null) {
+    if (!publicSrc(href, page)) error(file, `${at} ${HIDDEN}`);
+    return;
+  }
   const { pathname, hash } = url;
   if (ids && hash && pathname === page) {
     if (!ids.has(hash.slice(1))) {
@@ -232,7 +243,6 @@ async function checkMdx(
   const collect = (node: BodyNode) => {
     const tag = tagOf(node);
     const props = propsOf(node);
-    if (typeof props.id === 'string') ids.add(props.id);
     if (tag === 'BarChart') charts.push(node);
 
     const href = props[LINK_IN.get(tag) ?? ''];
@@ -254,13 +264,24 @@ async function checkMdx(
 
     node.children?.forEach(collect);
   };
+  const collectIds = (node: BodyNode) => {
+    const { id } = propsOf(node);
+    if (typeof id === 'string') ids.add(id);
+    node.children?.forEach(collectIds);
+  };
 
   const plugins = mdxPlugins(cards);
   try {
     await serialize(source, {
       mdxOptions: {
         ...plugins,
-        rehypePlugins: [...plugins.rehypePlugins, () => collect],
+        // Addresses as typed, then ids as the page makes them.
+        rehypePlugins: [
+          () => collect,
+          () => rehypePublicMedia(page),
+          ...plugins.rehypePlugins,
+          () => collectIds,
+        ],
       },
     });
   } catch (e) {
@@ -275,10 +296,7 @@ async function checkMdx(
     await checkImage(file, `${label} image`, src, page);
   }
   for (const attribute of hidden) {
-    error(
-      file,
-      `${label} ${attribute} would show the file name of an image, so the page leaves it out`,
-    );
+    error(file, `${label} ${attribute} ${HIDDEN}`);
   }
   for (const { children = [] } of charts) {
     const all = (tag: string) =>
@@ -547,10 +565,17 @@ async function checkPortfolioPage() {
           error(file, `unknown key "${key}" in sections.${slug}`);
         }
       }
-      if (typeof copy.note === 'string') {
-        await checkMdx(file, copy.note, `/portfolio/${slug}`, {
-          field: `sections.${slug}.note`,
-        });
+      if (typeof copy.note !== 'string') continue;
+      const page = `/portfolio/${slug}`;
+      const field = `sections.${slug}.note`;
+      await checkMdx(file, copy.note, page, { field });
+      if (getSection(slug)?.type !== 'gallery') continue;
+      // Every gallery shows it too, one folder deeper.
+      const known = errors.length;
+      await checkMdx(file, copy.note, `${page}/gallery`, { field });
+      for (const found of errors.splice(known)) {
+        if (errors.includes(found)) continue;
+        errors.push(`${found}, on the page of a gallery: start it with "/"`);
       }
     }
   }

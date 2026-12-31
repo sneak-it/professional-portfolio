@@ -50,6 +50,9 @@ const split = (name: string) => {
 export function cleanSvg(file: Buffer): Buffer {
   // One character for each byte, so that the text can be in any encoding.
   const source = file.toString('latin1');
+  if (/:(?:empty|has\()/i.test(source)) {
+    throw new Error('its styles can depend on what would be cut');
+  }
   const editors = editorPrefixes(source);
 
   const cutAttributes = (attributes: string) =>
@@ -71,8 +74,11 @@ export function cleanSvg(file: Buffer): Buffer {
     end = index + part.length;
     const { close, tag, attributes = '' } = groups;
     if (tag === undefined) {
+      if (emptied) continue;
       const cut = /^<(?:!--|\?(?!xml[ \t\r\n-]))/.test(part);
-      if (!cut && !emptied) kept.push(part);
+      if (!cut) kept.push(part);
+      // Text may not hold `]]>`, which the text on both sides could form.
+      else if (kept.at(-1)?.endsWith(']')) kept.push('<!---->');
       continue;
     }
     if (close) {
